@@ -43,3 +43,17 @@ def test_leaderboard_be_001_2_s3_given_expired_token_when_posted_then_401(
 
     # THEN
     assert response.status_code == 401  # nosec B101
+
+
+def test_leaderboard_be_001_2_s4_given_wrong_audience_when_posted_then_401(
+    auth_client, make_token
+):
+    # GIVEN — token issued for a different audience
+    token = make_token(aud="wrong-client-id")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    response = auth_client.post("/scores", json=VALID_PAYLOAD, headers=headers)
+
+    # THEN
+    assert response.status_code == 401  # nosec B101
