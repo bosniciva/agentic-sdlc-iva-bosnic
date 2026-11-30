@@ -8,6 +8,15 @@ from pacman.score_validation import (
 )
 
 
+def test_leaderboard_be_001_3_s1_given_score_within_bounds_when_validated_then_passes():
+    # GIVEN
+    score = MAX_SCORE
+    play_time_seconds = MIN_PLAY_TIME_SECONDS
+
+    # WHEN / THEN — no exception raised
+    validate_score(score=score, play_time_seconds=play_time_seconds)  # nosec B101
+
+
 def test_leaderboard_be_001_3_s2_score_above_max_is_rejected():
     # GIVEN / WHEN
     with pytest.raises(ImplausibleScoreError) as error:
