@@ -5,6 +5,20 @@ from pacman.app import app
 VALID_PAYLOAD = {"score": 100, "play_time_seconds": 30}
 
 
+def test_leaderboard_be_001_2_s1_given_valid_token_when_posted_then_201(
+    auth_client, make_token
+):
+    # GIVEN
+    token = make_token()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    response = auth_client.post("/scores", json=VALID_PAYLOAD, headers=headers)
+
+    # THEN
+    assert response.status_code == 201  # nosec B101
+
+
 def test_leaderboard_be_001_2_s2_given_no_token_when_posted_then_401():
     # GIVEN
     client = TestClient(app)
