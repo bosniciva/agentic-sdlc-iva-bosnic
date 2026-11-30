@@ -1,6 +1,21 @@
+import inspect
 import sqlite3
 
 from pacman.repository import Repository
+
+
+def test_leaderboard_be_001_4_s2_given_save_method_when_inspected_then_no_token_param(
+    tmp_path,
+):
+    # GIVEN
+    repo = Repository(str(tmp_path / "test.db"))
+
+    # WHEN
+    params = inspect.signature(repo.save).parameters
+
+    # THEN
+    assert "token" not in params  # nosec B101
+    assert "email" not in params  # nosec B101
 
 
 def test_leaderboard_be_001_4_s1_given_valid_submission_when_written_then_fields_ok(
