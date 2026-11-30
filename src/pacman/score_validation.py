@@ -9,9 +9,7 @@ class ImplausibleScoreError(ValueError):
     """Raised when a submitted score is not plausible."""
 
 
-def validate_score(
-    score: int = 0, play_time_seconds: int = MIN_PLAY_TIME_SECONDS
-) -> None:
+def validate_score(score: int, play_time_seconds: int) -> None:
     if score > MAX_SCORE:
         raise ImplausibleScoreError("Implausible score: above the maximum")
     if play_time_seconds < MIN_PLAY_TIME_SECONDS:
