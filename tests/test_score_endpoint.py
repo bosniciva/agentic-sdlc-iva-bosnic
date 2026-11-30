@@ -1,4 +1,4 @@
-import json
+import sqlite3
 
 from pacman.score_validation import MAX_SCORE, MIN_PLAY_TIME_SECONDS
 
@@ -37,20 +37,39 @@ def test_leaderboard_be_001_3_s3_given_play_time_below_min_when_posted_then_422(
     assert "play_time_seconds" in detail.lower()  # nosec B101
 
 
-def test_leaderboard_be_001_1_s1_given_valid_payload_when_posted_then_201(
-    auth_client, make_token
+def test_leaderboard_be_001_1_s1_given_valid_payload_when_posted_then_201_with_row(
+    fresh_client, make_token
 ):
     # GIVEN
-    token = make_token()
+    client, db_path = fresh_client
+    token = make_token(sub="sub-123", name="Alice")
     headers = {"Authorization": f"Bearer {token}"}
     payload = {"score": 100, "play_time_seconds": 30}
 
     # WHEN
-    response = auth_client.post("/scores", json=payload, headers=headers)
+    response = client.post("/scores", json=payload, headers=headers)
 
-    # THEN
+    # THEN — status and id
     assert response.status_code == 201  # nosec B101
-    assert json.loads(response.text) is not None  # nosec B101
+    body = response.json()
+    assert isinstance(body["id"], int)  # nosec B101
+    assert body["id"] >= 1  # nosec B101
+
+    # THEN — exactly one row in the database
+    conn = sqlite3.connect(db_path)
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute("SELECT * FROM scores").fetchall()
+    columns = [col[0] for col in conn.execute("PRAGMA table_info(scores)").fetchall()]
+    conn.close()
+
+    assert len(rows) == 1  # nosec B101
+    row = dict(rows[0])
+    assert row["subject_id"] == "sub-123"  # nosec B101
+    assert row["display_name"] == "Alice"  # nosec B101
+    assert row["score"] == 100  # nosec B101
+    assert row["play_time_seconds"] == 30  # nosec B101
+    assert "email" not in columns  # nosec B101
+    assert "token" not in columns  # nosec B101
 
 
 def test_leaderboard_be_001_1_s2_given_missing_field_when_posted_then_422(

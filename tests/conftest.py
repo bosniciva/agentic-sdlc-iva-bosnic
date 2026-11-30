@@ -68,3 +68,17 @@ def auth_client(rsa_key_pair, tmp_db_path):
     }
     app.state.repository = Repository(tmp_db_path)
     return TestClient(app)
+
+
+@pytest.fixture()
+def fresh_client(rsa_key_pair, tmp_path):
+    """TestClient backed by a brand-new, empty SQLite file — one per test."""
+    app.state.auth_config = {
+        "public_key": rsa_key_pair.public_key(),
+        "algorithm": ALGORITHM,
+        "audience": FAKE_AUDIENCE,
+        "issuer": FAKE_ISSUER,
+    }
+    db_path = str(tmp_path / "fresh.db")
+    app.state.repository = Repository(db_path)
+    yield TestClient(app), db_path
