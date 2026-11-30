@@ -1,12 +1,37 @@
 """FastAPI application — Score Endpoint."""
 
+import logging
+import time
+
 from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from pacman.auth import verify_token
 from pacman.score_validation import ImplausibleScoreError, validate_score
 
+_access_log = logging.getLogger("pacman.access")
+
 app = FastAPI()
+
+
+@app.middleware("http")
+async def _log_access(request: Request, call_next):
+    """Log one line per request: method, path, status, duration in ms.
+
+    Never logs the Authorization header, ID token, or request body.
+    """
+    start = time.monotonic()
+    response = await call_next(request)
+    duration_ms = int((time.monotonic() - start) * 1000)
+    _access_log.info(
+        "%s %s %s %dms",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms,
+    )
+    return response
+
 
 # Auth config is set on app.state so tests can inject a fake identity provider.
 # Production startup must replace this with real OIDC values.
