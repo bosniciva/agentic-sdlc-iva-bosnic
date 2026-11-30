@@ -72,6 +72,29 @@ def test_leaderboard_be_001_1_s1_given_valid_payload_when_posted_then_201_with_r
     assert "token" not in columns  # nosec B101
 
 
+def test_leaderboard_story_001_s2_given_no_auth_header_when_posted_then_401_zero_rows(
+    fresh_client,
+):
+    # GIVEN
+    client, db_path = fresh_client
+    payload = {"score": 100, "play_time_seconds": 30}
+    # no Authorization header
+
+    # WHEN
+    response = client.post("/scores", json=payload)
+
+    # THEN — 401 with detail field
+    assert response.status_code == 401  # nosec B101
+    body = response.json()
+    assert "detail" in body  # nosec B101
+
+    # THEN — 0 rows written
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT * FROM scores").fetchall()
+    conn.close()
+    assert len(rows) == 0  # nosec B101
+
+
 def test_leaderboard_be_001_1_s2_given_missing_field_when_posted_then_422(
     auth_client, make_token
 ):
