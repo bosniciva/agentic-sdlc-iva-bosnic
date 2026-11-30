@@ -1,0 +1,17 @@
+from fastapi.testclient import TestClient
+
+from pacman.app import app
+
+VALID_PAYLOAD = {"score": 100, "play_time_seconds": 30}
+
+
+def test_leaderboard_be_001_2_s2_given_no_token_when_posted_then_401():
+    # GIVEN
+    client = TestClient(app)
+
+    # WHEN — no Authorization header
+    response = client.post("/scores", json=VALID_PAYLOAD)
+
+    # THEN
+    assert response.status_code == 401  # nosec B101
+    assert "detail" in response.json()  # nosec B101
