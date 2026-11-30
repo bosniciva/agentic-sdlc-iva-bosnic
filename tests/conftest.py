@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for Auth Verification tests."""
+"""Shared pytest fixtures for the leaderboard test suite."""
 
 import time
 
@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from jose import jwt
 
 from pacman.app import app
+from pacman.repository import Repository
 
 ALGORITHM = "RS256"
 FAKE_ISSUER = "https://fake-idp.example.com"
@@ -51,12 +52,19 @@ def make_token(rsa_key_pair):
 
 
 @pytest.fixture(scope="session")
-def auth_client(rsa_key_pair):
-    """TestClient with the fake identity provider wired into app.state."""
+def tmp_db_path(tmp_path_factory):
+    """Temporary SQLite file path for the session; cleaned up automatically."""
+    return str(tmp_path_factory.mktemp("db") / "test.db")
+
+
+@pytest.fixture(scope="session")
+def auth_client(rsa_key_pair, tmp_db_path):
+    """TestClient with the fake identity provider and a temporary Repository."""
     app.state.auth_config = {
         "public_key": rsa_key_pair.public_key(),
         "algorithm": ALGORITHM,
         "audience": FAKE_AUDIENCE,
         "issuer": FAKE_ISSUER,
     }
+    app.state.repository = Repository(tmp_db_path)
     return TestClient(app)

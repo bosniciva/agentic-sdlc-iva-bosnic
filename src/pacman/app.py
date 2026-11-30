@@ -1,9 +1,10 @@
 """FastAPI application — Score Endpoint."""
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from pacman.auth import verify_token
+from pacman.score_validation import ImplausibleScoreError, validate_score
 
 app = FastAPI()
 
@@ -15,6 +16,10 @@ app.state.auth_config = {
     "audience": None,
     "issuer": None,
 }
+
+# Repository is set on app.state so tests can inject a tmp-path instance.
+# Production startup must replace this with the real db path.
+app.state.repository = None
 
 
 class ScoreSubmission(BaseModel):
@@ -28,8 +33,21 @@ class ScoreResponse(BaseModel):
 
 @app.post("/scores", response_model=ScoreResponse, status_code=201)
 def submit_score(
+    request: Request,
     body: ScoreSubmission,
-    _claims: dict = Depends(verify_token),  # noqa: B008
+    claims: dict = Depends(verify_token),  # noqa: B008
 ) -> ScoreResponse:
     """Accept a score submission and return its assigned id."""
-    return ScoreResponse(id=0)
+    try:
+        validate_score(score=body.score, play_time_seconds=body.play_time_seconds)
+    except ImplausibleScoreError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    repo = request.app.state.repository
+    row_id = repo.save(
+        subject_id=claims["sub"],
+        display_name=claims["name"],
+        score=body.score,
+        play_time_seconds=body.play_time_seconds,
+    )
+    return ScoreResponse(id=row_id)
