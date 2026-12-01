@@ -58,7 +58,10 @@ export class APIClient {
     if (response.status === 201) {
       return "Score submitted!";
     }
-    // Other outcomes are specified by FE-001.2-S2/S3/S4; not implemented yet.
+    if (response.status === 401) {
+      return "Please sign in to submit your score";
+    }
+    // Other outcomes are specified by FE-001.2-S3/S4; not implemented yet.
     throw new Error(`Unexpected response status: ${response.status}`);
   }
 }
