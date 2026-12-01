@@ -6,17 +6,7 @@
 # provider configured locally); the successful request asserted here is
 # GET /openapi.json (200). The 201 submission logging stays open.
 
-_wait_healthy() {
-    local waited=0
-    while [ "$(docker compose ps api --format '{{.Health}}' 2>/dev/null)" != "healthy" ]; do
-        sleep 2
-        waited=$((waited + 2))
-        if [ "$waited" -ge "$1" ]; then
-            return 1
-        fi
-    done
-    return 0
-}
+source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
 
 test_leaderboard_infra_001_5_s1_given_api_running_when_request_sent_then_one_log_line_with_fields() {
     # GIVEN

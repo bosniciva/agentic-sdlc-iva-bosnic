@@ -2,17 +2,7 @@
 # LEADERBOARD-INFRA-001.5-S2 — rejected submission (401) is logged without
 # the token; no request body in docker logs.
 
-_wait_healthy() {
-    local waited=0
-    while [ "$(docker compose ps api --format '{{.Health}}' 2>/dev/null)" != "healthy" ]; do
-        sleep 2
-        waited=$((waited + 2))
-        if [ "$waited" -ge "$1" ]; then
-            return 1
-        fi
-    done
-    return 0
-}
+source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
 
 test_leaderboard_infra_001_5_s2_given_submission_without_token_when_sent_then_401_logged_without_token() {
     # GIVEN

@@ -6,18 +6,7 @@
 # identity provider is configured locally); the row is seeded through the
 # Repository inside the container instead. The HTTP seeding stays open.
 
-_wait_healthy() {
-    # poll until the api service reports healthy, within $1 seconds
-    local waited=0
-    while [ "$(docker compose ps api --format '{{.Health}}' 2>/dev/null)" != "healthy" ]; do
-        sleep 2
-        waited=$((waited + 2))
-        if [ "$waited" -ge "$1" ]; then
-            return 1
-        fi
-    done
-    return 0
-}
+source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
 
 test_leaderboard_infra_001_3_s1_given_score_row_written_when_api_restarted_then_row_persists_on_volume() {
     # GIVEN
