@@ -775,3 +775,547 @@ LEADERBOARD-STORY-001     (end-to-end: player plays a full game
                            submits score, sees confirmation,
                            row in DB with subject ID + display name only)
 ```
+
+---
+
+# LEADERBOARD-STORY-002: View the leaderboard
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 3 ("Any player can view a ranked list of submitted scores without logging in"), 8
+- `03-context-and-scope.md` §"Business Context" (row "Player – viewing the leaderboard"); §"Technical Context" (leaderboard read row)
+- `05-building-block-view.md` §"Building Block Responsibilities" — Leaderboard Endpoint ("Returns ranked scores without requiring login"), Repository ("Reads and writes scores in SQLite behind a simple interface"), API Client ("reads the leaderboard"); §"Component View - Game API" ("The Leaderboard Endpoint reads through the same Repository and needs no ID token")
+- `06-runtime-view.md` §"View the leaderboard without login"
+- `08-cross-cutting-concepts.md` §"Persistence Access"; §"API Contract and Versioning"; §"Authentication and Authorization" ("The Leaderboard Endpoint needs no token")
+- `09-architecture-decisions.md` ADR-004
+- `10-quality-requirements.md` Q3, Q7
+- `12-glossary.md` §"Domain Terms" — Leaderboard
+
+---
+
+## Decisions (architecture-silent values)
+
+1. **Top N.** `GET /leaderboard` returns the top `LEADERBOARD_SIZE` = 10 entries. No pagination, no query parameters.
+2. **Ordering.** Entries are ordered by `score` DESC; ties are broken by `play_time_seconds` ASC (the faster game ranks higher); any remaining tie by earlier submission (`id` ASC).
+3. **Response shape.** HTTP 200 with a JSON array of at most 10 objects: `{"rank": 1..10, "display_name": string, "score": integer, "play_time_seconds": integer}`. The Google subject ID and any token are never part of the response.
+4. **Empty list.** With no stored submissions the endpoint returns HTTP 200 with `[]` (not 404).
+
+---
+
+## Original Story
+
+AS A player
+I WANT to view the ranked leaderboard of submitted scores without logging in
+SO THAT I can see how my score compares with other players at any time
+
+### SCENARIO 1: Player views the leaderboard without login (end-to-end)
+
+**Scenario ID**: LEADERBOARD-STORY-002-S1
+
+**GIVEN**
+* The `api` and `web` services are running under `docker compose up` on `http://localhost:8000` / `http://localhost:8080`
+* The database contains 3 submitted scores: 900, 500, 1200
+* The player is not signed in (no ID token anywhere in the browser)
+
+**WHEN**
+* The player opens the leaderboard view in the SPA
+
+**THEN**
+* The API Client sends a GET to `http://localhost:8000/leaderboard` with no Authorization header
+* The response is HTTP 200
+* The SPA shows 3 entries ranked 1200 (rank 1), 900 (rank 2), 500 (rank 3) with display name and play time
+
+### SCENARIO 2: Empty leaderboard returns 200 with an empty list
+
+**Scenario ID**: LEADERBOARD-STORY-002-S2
+
+**GIVEN**
+* The `api` service is running and the database contains 0 submitted scores
+
+**WHEN**
+* A GET request is sent to `http://localhost:8000/leaderboard`
+
+**THEN**
+* The response is HTTP 200 with body `[]`
+* No sign-in is requested anywhere in the flow
+
+### SCENARIO 3: Only the top 10 entries are returned
+
+**Scenario ID**: LEADERBOARD-STORY-002-S3
+
+**GIVEN**
+* The database contains 15 submitted scores with distinct values 100 through 1500
+
+**WHEN**
+* A GET request is sent to `http://localhost:8000/leaderboard`
+
+**THEN**
+* The response body is a JSON array with exactly 10 objects
+* The first entry has rank 1 and score 1500; the last has rank 10 and score 600
+* The scores 100 through 500 do not appear in the response
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — LEADERBOARD-INFRA-001.2 (`docker compose up`, `api` on `http://localhost:8000`, `web` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: reference — LEADERBOARD-INFRA-001.3 (SQLite on a named Docker volume; the Leaderboard Endpoint reads the same stored rows written by LEADERBOARD-STORY-001).
+
+INFRA Events: N/A — the leaderboard is a synchronous REST/JSON read; the architecture has no message queues or event topics (`03-context-and-scope.md` §"Technical Context"; `09-architecture-decisions.md` ADR-001 §"Backend API").
+
+INFRA Monitoring: reference — LEADERBOARD-INFRA-001.5 (one log line per request, read with `docker logs <api-container>`); the GET `/leaderboard` request is logged with method `GET`, the path, status `200`, and a duration, and never contains a token (there is none on this path).
+
+---
+
+## BE Sub-Stories
+
+### LEADERBOARD-BE-002.1: Leaderboard Endpoint — public GET /leaderboard returning the top 10
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Leaderboard Endpoint
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization" ("The Leaderboard Endpoint needs no token"); §"API Contract and Versioning"
+- `10-quality-requirements.md` Q3, Q7
+- Decisions rules 1, 3, 4
+
+AS A developer
+I WANT a public `GET /leaderboard` route that requires no ID token and returns the top 10 ranked entries as JSON
+SO THAT any player can view rankings without login, as required by Key Requirement 3
+
+#### SCENARIO 1: GET without any token returns 200 and ranked entries (Q3)
+
+**Scenario ID**: LEADERBOARD-BE-002.1-S1
+
+**GIVEN**
+* The pytest-bdd suite runs against a temporary SQLite database (no browser, no Game Client)
+* The database contains 3 rows: Alice 1200/40s, Bob 900/50s, Carol 500/30s
+
+**WHEN**
+* A GET request is sent to `/leaderboard` with no Authorization header
+
+**THEN**
+* The response status is `200`
+* The body is a JSON array of exactly 3 objects
+* The first object is `{"rank": 1, "display_name": "Alice", "score": 1200, "play_time_seconds": 40}`
+* No field of any object contains a Google subject ID
+
+#### SCENARIO 2: Empty database returns 200 with [] (Q3)
+
+**Scenario ID**: LEADERBOARD-BE-002.1-S2
+
+**GIVEN**
+* The temporary database contains 0 rows
+
+**WHEN**
+* A GET request is sent to `/leaderboard`
+
+**THEN**
+* The response status is `200` and the body equals `[]`
+
+#### SCENARIO 3: More than 10 rows returns exactly 10, highest first (Q3)
+
+**Scenario ID**: LEADERBOARD-BE-002.1-S3
+
+**GIVEN**
+* The temporary database contains 15 rows with distinct scores 100 through 1500
+
+**WHEN**
+* A GET request is sent to `/leaderboard`
+
+**THEN**
+* The body is an array of exactly 10 objects
+* `response[0]["rank"] == 1` and `response[0]["score"] == 1500`
+* `response[9]["rank"] == 10` and `response[9]["score"] == 600`
+
+---
+
+### LEADERBOARD-BE-002.2: Repository — ordered top-N read with tie-break
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Repository
+- `08-cross-cutting-concepts.md` §"Persistence Access"
+- `09-architecture-decisions.md` ADR-004
+- `10-quality-requirements.md` Q3
+- Decisions rule 2
+
+AS A developer
+I WANT the Repository to expose `topScores(limit = 10)` returning rows ordered by score DESC, then play time ASC, then id ASC
+SO THAT the ranking is deterministic and reproducible, even on ties
+
+#### SCENARIO 1: Same score, different play time — faster game first (Q3)
+
+**Scenario ID**: LEADERBOARD-BE-002.2-S1
+
+**GIVEN**
+* The temporary database contains two rows with score 900: Dan 900/40s (id 1) and Erin 900/30s (id 2)
+
+**WHEN**
+* `Repository.topScores(10)` is called
+
+**THEN**
+* Erin is returned before Dan
+* Erin has the lower rank of the two
+
+#### SCENARIO 2: Same score and play time — earlier submission first (Q3)
+
+**Scenario ID**: LEADERBOARD-BE-002.2-S2
+
+**GIVEN**
+* The temporary database contains two rows with score 900 and play time 30s: Fay (id 3) and Gil (id 4)
+
+**WHEN**
+* `Repository.topScores(10)` is called
+
+**THEN**
+* Fay is returned before Gil (id 3 < 4)
+
+---
+
+### LEADERBOARD-BE-002.3: Contract test — GET /leaderboard response shape is pinned
+
+**Architecture References**:
+- `08-cross-cutting-concepts.md` §"API Contract and Versioning"
+- `09-architecture-decisions.md` ADR-001 §"Consequences"
+- `10-quality-requirements.md` Q7
+
+AS A developer
+I WANT a contract test that fails when the `/leaderboard` response shape changes without a version bump
+SO THAT the TypeScript API Client and the FastAPI endpoint cannot drift apart, satisfying Q7
+
+#### SCENARIO 1: Shape change fails the contract test (Q7)
+
+**Scenario ID**: LEADERBOARD-BE-002.3-S1
+
+**GIVEN**
+* The contract test asserts the entry schema `{"rank": integer, "display_name": string, "score": integer, "play_time_seconds": integer}`
+* A developer renames `play_time_seconds` to `duration_seconds` in the endpoint without a version bump
+
+**WHEN**
+* The contract test suite runs
+
+**THEN**
+* The test exits with a non-zero code, naming the mismatching field
+
+---
+
+## FE Sub-Stories
+
+### LEADERBOARD-FE-002.1: API Client — fetch the leaderboard without a token
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client ("reads the leaderboard")
+- `06-runtime-view.md` §"View the leaderboard without login" ("No ID token is sent and no sign-in is needed")
+- `08-cross-cutting-concepts.md` §"API Contract and Versioning"
+- `10-quality-requirements.md` Q7
+
+AS A player
+I WANT the API Client to fetch the leaderboard over HTTP with no ID token and no sign-in prompt
+SO THAT I can view rankings without authenticating
+
+#### SCENARIO 1: Fetch succeeds with no token in the request (Q7)
+
+**Scenario ID**: LEADERBOARD-FE-002.1-S1
+
+**GIVEN**
+* The SPA is running and the player is not signed in
+* The API returns the 3-entry payload from LEADERBOARD-BE-002.1-S1
+
+**WHEN**
+* `APIClient.loadLeaderboard()` is called
+
+**THEN**
+* The outgoing GET request to `http://localhost:8000/leaderboard` contains no Authorization header
+* The returned array has 3 entries with `rank`, `display_name`, `score`, `play_time_seconds`
+* No sign-in flow is triggered
+
+### LEADERBOARD-FE-002.2: Leaderboard view — render the ranked list
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Renderer context (SPA view)
+- `06-runtime-view.md` §"View the leaderboard without login" ("returns them to the API Client for display")
+- `08-cross-cutting-concepts.md` §"Error Handling"
+
+AS A player
+I WANT the SPA to render the ranked entries (rank, display name, score, play time) and to show an error message when the API is unreachable
+SO THAT I can read the leaderboard or understand why it is not available
+
+#### SCENARIO 1: The list renders the ranked entries
+
+**Scenario ID**: LEADERBOARD-FE-002.2-S1
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` returned the 3-entry payload (Vitest/React test environment)
+
+**WHEN**
+* The leaderboard view renders
+
+**THEN**
+* The view shows 3 rows, one per entry
+* The first row shows rank 1, the display name of the 1200-score player, score 1200, and the play time
+
+#### SCENARIO 2: API unreachable shows an error, not a crash
+
+**Scenario ID**: LEADERBOARD-FE-002.2-S2
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` rejects with a network error (API container stopped)
+
+**WHEN**
+* The leaderboard view renders
+
+**THEN**
+* The view shows an error message mentioning the leaderboard
+* No uncaught exception occurs
+* No token or sign-in prompt appears
+
+---
+
+## Implementation Order
+
+```
+LEADERBOARD-INFRA-001.1 (kata-tests image — ready now)
+       ↓
+LEADERBOARD-BE-002.2    (Repository topScores — ordered read)
+       ↓
+LEADERBOARD-BE-002.1    (Leaderboard Endpoint — public GET /leaderboard)
+       ↓
+LEADERBOARD-BE-002.3    (contract test — response shape pinned)
+       ↓
+LEADERBOARD-FE-002.1    (API Client fetch, no token)
+LEADERBOARD-FE-002.2    (leaderboard view rendering)
+       ↓
+LEADERBOARD-STORY-002   (end-to-end: open leaderboard in a browser at
+                        http://localhost:8080, no login, ranked list shown)
+```
+
+---
+
+---
+
+# LEADERBOARD-STORY-003: Reject an invalid or missing ID token
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" item 5 ("The API verifies the ID token sent with a score submission")
+- `05-building-block-view.md` §"Building Block Responsibilities" — Auth Verification, Score Endpoint, API Client
+- `06-runtime-view.md` §"Play a game and submit the score" ("a missing or invalid token returns 401 and prompts re-sign-in")
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization"; §"Error Handling" (401 for auth failures)
+- `09-architecture-decisions.md` ADR-003
+- `10-quality-requirements.md` Q5
+- `11-risks-and-technical-debts.md` R3 ("return a clear 401 so the client can prompt re-sign-in")
+
+---
+
+## Coverage note (no re-specification)
+
+The following cases are already implemented, tested, and approved in LEADERBOARD-STORY-001 and are only referenced here, not re-specified:
+
+- Missing Authorization header → 401, 0 rows (LEADERBOARD-BE-001.2-S2)
+- Expired token → 401, 0 rows (LEADERBOARD-BE-001.2-S3)
+- Wrong audience → 401, 0 rows (LEADERBOARD-BE-001.2-S4)
+- Bad signature → 401, 0 rows (LEADERBOARD-BE-001.2-S5)
+- One 401 log line without the token (LEADERBOARD-INFRA-001.5-S2)
+
+New in this bundle: a malformed Authorization header, a token from the wrong issuer, and the Game Client's reaction to a 401 (re-sign-in prompt, R3) — none of these is covered by the existing scenarios.
+
+## Decisions (architecture-silent values)
+
+1. **Header format.** The Authorization header must be exactly `Bearer <id-token>`. Any other shape — missing `Bearer ` prefix, an empty token, a non-JWT string — is a malformed header and returns HTTP 401 with body `{"detail": "invalid authorization header"}`.
+2. **Issuer.** The token's `iss` claim must equal the configured OIDC issuer (environment variable, LEADERBOARD-INFRA-001.4); any other issuer returns 401 with 0 rows written.
+3. **Client reaction.** On a 401 the API Client discards the in-memory token, `isSignedIn()` returns `false`, the SPA shows a re-sign-in prompt, and the submission is NOT retried automatically — the player chooses to sign in and resubmit.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the API to reject score submissions made with a malformed, wrongly issued, or otherwise invalid ID token, and the game to prompt me to sign in again
+SO THAT only verified players enter the leaderboard and I am not stuck after a failed submission
+
+### SCENARIO 1: Submission with an expired token is rejected and the player is prompted (end-to-end; rejection itself per LEADERBOARD-BE-001.2-S3)
+
+**Scenario ID**: LEADERBOARD-STORY-003-S1
+
+**GIVEN**
+* The `api` service is running on `http://localhost:8000` with the fake identity provider configured
+* The player's in-memory ID token has expired
+* A final score and play time exist (GAMEPLAY-STORY-005 complete)
+
+**WHEN**
+* The API Client POSTs to `http://localhost:8000/scores` with the expired token
+
+**THEN**
+* The response is HTTP 401 with a `detail` field
+* 0 rows are written to the database
+* The API Client discards the token: `APIClient.isSignedIn()` returns `false`
+* The SPA shows a re-sign-in prompt (the submission is not retried automatically)
+
+### SCENARIO 2: Submission with a malformed Authorization header is rejected
+
+**Scenario ID**: LEADERBOARD-STORY-003-S2
+
+**GIVEN**
+* The `api` service is running
+* A POST to `http://localhost:8000/scores` carries `Authorization: Token abc123` (no `Bearer` prefix)
+
+**WHEN**
+* The Score Endpoint processes the request
+
+**THEN**
+* The response is HTTP 401 with `detail` equal to `"invalid authorization header"`
+* 0 rows are written to the database
+* The log line for this request (read with `docker logs <api-container>`) contains status `401` and no token value
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — LEADERBOARD-INFRA-001.1 (kata-tests image; the new 401 cases run under the same pytest suite) and LEADERBOARD-INFRA-001.2 (compose, `api` on `http://localhost:8000`).
+
+INFRA Data store: reference — LEADERBOARD-INFRA-001.3; every scenario in this story asserts 0 rows written, so no new storage work is needed.
+
+INFRA Events: N/A — synchronous REST/JSON only; no message queues or event topics in this architecture (`03-context-and-scope.md` §"Technical Context").
+
+INFRA Monitoring: reference — LEADERBOARD-INFRA-001.5; each new 401 case (malformed header, wrong issuer) produces exactly one log line with method, path, status `401`, and duration, and never a token value or request body.
+
+---
+
+## BE Sub-Stories
+
+### LEADERBOARD-BE-003.1: Auth Verification — malformed header and wrong issuer
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Auth Verification
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization" ("The API must check the token signature, issuer, audience, and expiry"); §"Configuration and Secrets" (OIDC issuer from environment variables)
+- `10-quality-requirements.md` Q5
+- Decisions rules 1 and 2
+
+AS A developer
+I WANT Auth Verification to return 401 with `detail: "invalid authorization header"` for any Authorization header that is not `Bearer <id-token>`, and 401 for a token whose `iss` claim does not match the configured issuer
+SO THAT every malformed or wrongly issued submission is rejected with a clear reason, satisfying Q5
+
+#### SCENARIO 1: Non-Bearer scheme returns 401, 0 rows (Q5)
+
+**Scenario ID**: LEADERBOARD-BE-003.1-S1
+
+**GIVEN**
+* The pytest suite runs with the fake identity provider and a temporary SQLite database
+* A POST to `/scores` carries `Authorization: Token abc123`
+
+**WHEN**
+* The request is processed
+
+**THEN**
+* The response status is `401`
+* The response body `detail` is exactly `"invalid authorization header"`
+* 0 rows are written to the database
+
+#### SCENARIO 2: Empty token returns 401, 0 rows (Q5)
+
+**Scenario ID**: LEADERBOARD-BE-003.1-S2
+
+**GIVEN**
+* A POST carries `Authorization: Bearer ` (empty token)
+
+**WHEN**
+* The request is processed
+
+**THEN**
+* The response status is `401` with `detail` `"invalid authorization header"`
+* 0 rows are written
+
+#### SCENARIO 3: Wrong issuer returns 401, 0 rows (Q5)
+
+**Scenario ID**: LEADERBOARD-BE-003.1-S3
+
+**GIVEN**
+* The configured OIDC issuer (environment variable) is `https://accounts.google.com`
+* A POST carries a well-formed, unexpired token whose `iss` claim is `https://evil.example.com`
+
+**WHEN**
+* Auth Verification processes the token
+
+**THEN**
+* The response status is `401`
+* 0 rows are written to the database
+
+---
+
+## FE Sub-Stories
+
+### LEADERBOARD-FE-003.1: API Client — react to a 401 by dropping the token and prompting re-sign-in
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client
+- `06-runtime-view.md` §"Play a game and submit the score" ("a missing or invalid token returns 401 and prompts re-sign-in")
+- `08-cross-cutting-concepts.md` §"Error Handling"; §"Authentication and Authorization"
+- `11-risks-and-technical-debts.md` R3
+- Decision rule 3
+
+AS A player
+I WANT the API Client to discard the ID token and show a re-sign-in prompt when a submission is answered with 401
+SO THAT I can recover from an expired or invalid token instead of being stuck, without automatic retries
+
+#### SCENARIO 1: 401 clears the session token and shows the prompt (R3)
+
+**Scenario ID**: LEADERBOARD-FE-003.1-S1
+
+**GIVEN**
+* The player is signed in (`APIClient.isSignedIn()` is `true`) and a submission was made
+
+**WHEN**
+* The API answers `401` with `{"detail": "..."}`
+
+**THEN**
+* `APIClient.isSignedIn()` returns `false` immediately after
+* The in-memory token is discarded (a new submission attempt requires a new sign-in)
+* The SPA shows a re-sign-in prompt to the player
+
+#### SCENARIO 2: No automatic retry after a 401 (R3)
+
+**Scenario ID**: LEADERBOARD-FE-003.1-S2
+
+**GIVEN**
+* A submission just failed with `401`
+
+**WHEN**
+* 5 seconds pass with no player action
+
+**THEN**
+* 0 further POST requests to `http://localhost:8000/scores` have been made
+* The prompt remains visible until the player chooses to sign in again
+
+#### SCENARIO 3: A re-sign-in and resubmission succeeds after a 401 (R3)
+
+**Scenario ID**: LEADERBOARD-FE-003.1-S3
+
+**GIVEN**
+* A submission failed with `401` and the re-sign-in prompt is showing
+
+**WHEN**
+* The player completes sign-in (fresh ID token) and confirms resubmission
+
+**THEN**
+* The API Client POSTs the same score and play time once with the fresh token
+* The response is HTTP 201 and the submission is confirmed
+
+---
+
+## Implementation Order
+
+```
+LEADERBOARD-INFRA-001.1 (kata-tests image — ready now)
+       ↓
+LEADERBOARD-BE-003.1    (malformed header + wrong issuer — extends the
+                        approved LEADERBOARD-BE-001.2 suite)
+       ↓
+LEADERBOARD-FE-003.1    (401 handling: drop token, prompt, no auto-retry)
+       ↓
+LEADERBOARD-STORY-003   (end-to-end: expired token rejected with 401,
+                        player prompted, re-sign-in and resubmission
+                        returns 201 on http://localhost:8000)
+```
+
+---
