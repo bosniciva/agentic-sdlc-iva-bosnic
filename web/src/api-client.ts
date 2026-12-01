@@ -1,0 +1,82 @@
+/**
+ * Abstraction over the Google Sign-In mechanism (OQ-001: pop-up decided,
+ * but the concrete Google adapter is not built yet). Implementations
+ * complete sign-in and return the raw ID token for the current session.
+ */
+export interface SignInProvider {
+  /** Runs the sign-in flow and resolves with the ID token. */
+  signIn(): Promise<string>;
+}
+
+/** Minimal fetch shape, so a fake can be injected in tests. */
+export type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<{ status: number; json: () => Promise<unknown> }>;
+
+/**
+ * Talks to the Game API. Holds the ID token in memory for the current
+ * session only; never writes it to localStorage, sessionStorage, cookies,
+ * or the DOM.
+ */
+export class APIClient {
+  #idToken: string | null = null;
+  #signInProvider: SignInProvider;
+  #fetch: FetchLike;
+
+  constructor(signInProvider: SignInProvider, fetchImpl?: FetchLike) {
+    this.#signInProvider = signInProvider;
+    this.#fetch = fetchImpl ?? (globalThis.fetch as FetchLike);
+  }
+
+  /** Completes sign-in via the provider and keeps the token in memory. */
+  async signIn(): Promise<void> {
+    this.#idToken = await this.#signInProvider.signIn();
+  }
+
+  /** True when a sign-in token is held for the current session. */
+  isSignedIn(): boolean {
+    return this.#idToken !== null;
+  }
+
+  /**
+   * Submits the final score and play time; returns a user-facing message.
+   * Never returns raw status codes, stack traces, or token values.
+   */
+  async submitScore(
+    score: number,
+    playTimeSeconds: number,
+  ): Promise<string> {
+    let response: Awaited<ReturnType<FetchLike>>;
+    try {
+      response = await this.#fetch("/scores", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.#idToken}`,
+        },
+        body: JSON.stringify({ score, play_time_seconds: playTimeSeconds }),
+      });
+    } catch {
+      // Network failure: no response at all. Offer a retry; never surface
+      // the raw error, error object, or stack trace.
+      return "Submission failed. Try again?";
+    }
+    if (response.status === 201) {
+      return "Score submitted!";
+    }
+    if (response.status === 401) {
+      return "Please sign in to submit your score";
+    }
+    if (response.status === 422) {
+      const body = (await response.json()) as { detail?: unknown };
+      // Only the plausibility rejection carries a user-facing string detail;
+      // a schema error carries a list of objects that must never be shown.
+      return typeof body.detail === "string"
+        ? body.detail
+        : "Your score was rejected.";
+    }
+    // Other outcomes are specified by FE-001.2-S4; not implemented yet.
+    throw new Error(`Unexpected response status: ${response.status}`);
+  }
+}

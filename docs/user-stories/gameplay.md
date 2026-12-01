@@ -21,7 +21,7 @@
 
 This question does not affect GAMEPLAY-STORY-001 (movement does not involve sign-in), but it must be resolved before LEADERBOARD-STORY-001 is written. Sign-in scenarios in this bundle are written neutrally where they appear.
 
-**Decision needed**: Does the API Client use a full-page redirect, a pop-up, or another mechanism for Google Sign-In?
+**Decision (2026-12-01)**: The API Client uses a pop-up window for Google Sign-In, so the SPA page and any in-progress game state are not lost. This differs from `06-runtime-view.md`, which says "redirect"; that document needs updating.
 
 ---
 
@@ -99,6 +99,9 @@ SO THAT I can navigate the game and play without any network round trips during 
 
 ### GAMEPLAY-INFRA-001.1: Build and serve the Game Client as the `web` Docker Compose service
 
+> **Deferred: needs application code.** No `compose.yaml`, `docker-compose.yml`, or frontend source exists in the repository yet. The `web` Compose service (Node 20 SPA build + Caddy) cannot be built or verified until the Game Client is implemented.
+> The `kata-tests` Docker image (`docker build -t kata-tests .` / `docker run --rm kata-tests`) covers the backend pytest suite only and is defined in LEADERBOARD-INFRA-001.1. The Gameplay context has no Python code; its tests run under Vitest, covered by GAMEPLAY-INFRA-001.2 when frontend code exists.
+
 **Architecture References**:
 - `07-deployment-view.md` §"Local Development"; §"CI Environment"; §"Production Environment"; §"Container Mapping" (`web` row)
 - `09-architecture-decisions.md` ADR-001 §"Packaging and CI/CD"; ADR-005 "Deploy production as a single Docker VM"
@@ -155,6 +158,8 @@ SO THAT the game is reachable locally with one command and the same image is dep
 ---
 
 ### GAMEPLAY-INFRA-001.2: Configure Vitest for game-logic tests in CI without a browser or canvas
+
+> **Deferred: needs application code.** No frontend source or Vitest configuration exists in the repository yet. This story cannot be verified until the Game Client TypeScript source and a `vitest.config.*` file are added.
 
 **Architecture References**:
 - `07-deployment-view.md` §"CI Environment"
@@ -389,8 +394,8 @@ SO THAT the player sees the maze and PacMan position and the 60 FPS / 16.7 ms fr
 ## Implementation Order
 
 ```
-GAMEPLAY-INFRA-001.1   (web Compose service, Node 20 build, Caddy)
-GAMEPLAY-INFRA-001.2   (Vitest in CI, no browser/canvas)
+GAMEPLAY-INFRA-001.1   (web Compose service, Node 20 build, Caddy)        [deferred — no Compose file or frontend code yet]
+GAMEPLAY-INFRA-001.2   (Vitest in CI, no browser/canvas)                  [deferred — no frontend source or vitest.config yet]
        ↓
 GAMEPLAY-FE-001.2      (Maze — layout and walkability)
 GAMEPLAY-FE-001.3      (Input Handler — keyboard to intents)
@@ -474,13 +479,13 @@ SO THAT I accumulate a score during play that reflects how many pellets I collec
 
 ## INFRA Sub-Stories
 
-INFRA Deployment: covered by GAMEPLAY-INFRA-001.1 — the `web` Compose service and Node 20 build that serves the SPA apply unchanged to this story.
+INFRA Deployment: deferred — references GAMEPLAY-INFRA-001.1 (web Compose service, Node 20 SPA build), which is itself deferred pending application code and a Compose file.
 
 INFRA Data store: N/A — pellet state and score are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
 
 INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
 
-INFRA Monitoring: covered by GAMEPLAY-INFRA-001.2 — Vitest is already configured in CI. Scoring is explicitly listed in Q2 ("Vitest tests for Game Engine, Maze, Ghost AI, **and Scoring** execute and pass"), so the Scoring tests run under the existing Vitest setup. No new INFRA sub-story is needed.
+INFRA Monitoring: deferred — references GAMEPLAY-INFRA-001.2 (Vitest in CI), which is itself deferred pending frontend source and a `vitest.config.*` file. When GAMEPLAY-INFRA-001.2 is implemented, Scoring tests run under the same Vitest setup (Q2: "Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"). No new INFRA sub-story is needed.
 
 ---
 
@@ -653,9 +658,8 @@ SO THAT I can see my score change as I collect pellets, without any network call
 ## Implementation Order
 
 ```
-GAMEPLAY-INFRA-001.1 (reference — web service already set up)
-GAMEPLAY-INFRA-001.2 (reference — Vitest already configured; Scoring tests
-                      will run under the existing setup per Q2)
+GAMEPLAY-INFRA-001.1 (reference — web Compose service)   [deferred — see GAMEPLAY-STORY-001]
+GAMEPLAY-INFRA-001.2 (reference — Vitest in CI)          [deferred — see GAMEPLAY-STORY-001; Scoring tests run under existing setup per Q2]
        ↓
 GAMEPLAY-FE-002.2    (Maze pellet tracking — extend from GAMEPLAY-FE-001.2)
 GAMEPLAY-FE-002.1    (Scoring — pellet accumulation and currentScore/finalScore)

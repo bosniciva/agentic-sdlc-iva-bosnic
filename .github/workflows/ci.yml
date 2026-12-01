@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'web/**'
       - 'Dockerfile'
       - 'requirements.txt'
       - '.github/workflows/ci.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'src/**'
       - 'tests/**'
+      - 'web/**'
       - 'Dockerfile'
       - 'requirements.txt'
       - '.github/workflows/ci.yml'
@@ -35,3 +37,14 @@ jobs:
 
       - name: Run tests
         run: docker run --rm kata-tests
+
+  web-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build web test image
+        run: docker build -t kata-web-tests web
+
+      - name: Run web tests
+        run: docker run --rm kata-web-tests

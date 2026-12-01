@@ -21,7 +21,8 @@
 
 `06-runtime-view.md` §"Log in with Google Sign-In" states that the API Client "redirects the player to Google Sign-In using OAuth2/OIDC." `09-architecture-decisions.md` ADR-002 §"Consequences" states "game state is lost on reload." A full-page redirect navigates away from the SPA, losing any in-progress game state. The sign-in scenarios in this bundle are written neutrally: "the player completes Google Sign-In and returns to the SPA with a valid ID token" — without specifying whether this uses a full-page redirect, a pop-up window, or a silent token refresh.
 
-**Decision needed before LEADERBOARD-FE-001.1 is implemented**: Does the API Client use a full-page redirect, a pop-up, or another mechanism for the Google Sign-In flow?
+**Decision (2026-12-01)**: The API Client uses a pop-up window for Google Sign-In, so the SPA page and any in-progress game state are not lost. This differs from `06-runtime-view.md`, which says "redirect"; that document needs updating.
+
 
 ---
 
@@ -84,49 +85,86 @@ SO THAT my score is recorded on the leaderboard and I can compete with other pla
 
 ## INFRA Sub-Stories
 
-### LEADERBOARD-INFRA-001.1: Build and publish the `api` image in CI, blocked on failing tests
+### LEADERBOARD-INFRA-001.1: Build the `kata-tests` test image locally and run the pytest suite inside the container
 
 **Architecture References**:
-- `07-deployment-view.md` §"CI Environment"; §"Container Mapping" (`api` row)
-- `09-architecture-decisions.md` ADR-001 §"Packaging and CI/CD"; ADR-005
-- `02-constraints.md` §"Technical Constraints" — Docker, GitHub Actions
+- `07-deployment-view.md` §"Container Mapping" (`api` row: "Image built, tested")
+- `09-architecture-decisions.md` ADR-001 §"Testing" (pytest and pytest-bdd for the backend); ADR-001 §"Packaging and CI/CD" (Docker image built and tested)
+- `08-cross-cutting-concepts.md` §"Testing Approach" ("pytest and pytest-bdd, covering endpoints, auth verification against a fake identity provider, validation, and the repository against a temporary SQLite database")
 
 AS A developer
-I WANT the Game API Docker image built and published to GitHub Container Registry by GitHub Actions only after all pytest and pytest-bdd tests pass
-SO THAT no broken image is ever published, satisfying requirement 7
+I WANT to build the `kata-tests` test image with `docker build -t kata-tests .` and run the full pytest suite inside the container with `docker run --rm kata-tests`
+SO THAT tests run in a clean, reproducible environment on any machine with Docker, without installing Python or dependencies on the host
 
-#### SCENARIO 1: All tests pass — image is published
+#### SCENARIO 1: Image builds and all tests pass
 
 **Scenario ID**: LEADERBOARD-INFRA-001.1-S1
 
 **GIVEN**
-* A push or pull request triggers the GitHub Actions pipeline
-* All pytest and pytest-bdd tests exit with code 0
+* Docker is installed on the local machine
+* The repository is checked out and contains `Dockerfile`, `requirements.txt`, `src/`, and `tests/`
 
 **WHEN**
-* The build and publish step runs
+* The developer runs `docker build -t kata-tests .` followed by `docker run --rm kata-tests`
 
 **THEN**
-* The `api` Docker image is pushed to GitHub Container Registry
-* The image tag matches the commit SHA or branch name
+* The build step exits with code 0
+* The run step prints pytest output and exits with code 0
+* All pytest and pytest-bdd tests are discovered under `tests/` and pass
+* No Python installation is required on the host
 
-#### SCENARIO 2: A failing test blocks image publication
+#### SCENARIO 2: A failing test causes `docker run` to exit non-zero
 
 **Scenario ID**: LEADERBOARD-INFRA-001.1-S2
 
 **GIVEN**
-* At least one pytest or pytest-bdd test is failing
+* The image has been built with `docker build -t kata-tests .`
+* At least one test in `tests/` is failing
 
 **WHEN**
-* The pipeline runs
+* The developer runs `docker run --rm kata-tests`
 
 **THEN**
-* The pipeline exits with a non-zero code before the publish step
-* 0 images are pushed to GitHub Container Registry
+* pytest outputs the failure details
+* The container exits with a non-zero code
+* No test result is silently swallowed
+
+#### SCENARIO 3: `requirements.txt` dependencies are installed in the image
+
+**Scenario ID**: LEADERBOARD-INFRA-001.1-S3
+
+**GIVEN**
+* `requirements.txt` lists the packages needed by the test suite (for example `pytest>=8.0` and pytest-bdd)
+
+**WHEN**
+* The image is built
+
+**THEN**
+* All packages from `requirements.txt` are present inside the image
+* `pytest --collect-only tests/` exits with code 0 (all tests discovered, no import errors)
+
+#### SCENARIO 4: Project layout supports pytest discovery inside the container
+
+**Scenario ID**: LEADERBOARD-INFRA-001.1-S4
+
+**GIVEN**
+* The image has been built from the existing `Dockerfile`
+* `src/` is the application package root; `tests/` contains the test modules
+* `ENV PYTHONPATH=/app/src` is set in the `Dockerfile`
+
+**WHEN**
+* The developer runs `docker run --rm kata-tests pytest --collect-only tests/`
+
+**THEN**
+* pytest collects all test items without import errors
+* The exit code is 0
+* No test item requires a path outside `src/` or `tests/`
 
 ---
 
 ### LEADERBOARD-INFRA-001.2: One-command local start of `api` and `web` services (Q4)
+
+> **Deferred: needs application code.** No `compose.yaml` or `docker-compose.yml` exists in the repository yet. This story cannot be verified until the `api` and `web` services are implemented and a Compose file is added.
 
 **Architecture References**:
 - `07-deployment-view.md` §"Local Development"; §"Container Mapping"
@@ -159,6 +197,8 @@ SO THAT any developer can run the full system locally immediately after checkout
 
 ### LEADERBOARD-INFRA-001.3: SQLite database on a Docker volume — data survives restart
 
+> **Deferred: needs application code.** This story cannot be verified until the Repository and the `api` service are implemented.
+
 **Architecture References**:
 - `07-deployment-view.md` §"Local Development" ("SQLite is a file on a local Docker volume"); §"Production Environment" ("SQLite is a file on a named Docker volume"); §"Container Mapping" (Game Database row)
 - `09-architecture-decisions.md` ADR-004 §"Decision" ("database file lives on a Docker volume in local development and production"); ADR-004 §"Consequences" ("Backups are file or volume backups")
@@ -188,7 +228,7 @@ SO THAT submitted scores survive service restarts in both local development and 
 **Scenario ID**: LEADERBOARD-INFRA-001.3-S2
 
 **GIVEN**
-* The pytest suite is running in CI (Q3 environment: no Game Client, no database server)
+* The pytest suite is running inside the Docker container (via `docker run --rm kata-tests`, covered by LEADERBOARD-INFRA-001.1)
 
 **WHEN**
 * The test suite starts
@@ -201,6 +241,8 @@ SO THAT submitted scores survive service restarts in both local development and 
 ---
 
 ### LEADERBOARD-INFRA-001.4: Configuration via environment variables — no secrets in the repository
+
+> **Deferred: needs application code.** This story cannot be verified until the `api` service reads configuration from environment variables.
 
 **Architecture References**:
 - `08-cross-cutting-concepts.md` §"Configuration and Secrets" ("Non-secret settings such as the API URL, OIDC issuer and client ID, database path, and port come from environment variables. No secrets are stored in the repository; the detect-secrets pre-commit hook enforces this.")
@@ -242,6 +284,8 @@ SO THAT configuration is separated from code and the OIDC provider can be change
 ---
 
 ### LEADERBOARD-INFRA-001.5: Request logging — one line per request, ID tokens and bodies never logged
+
+> **Deferred: needs application code.** This story cannot be verified until the `api` service emits structured request logs.
 
 **Architecture References**:
 - `08-cross-cutting-concepts.md` §"Logging" ("The Game API logs one line per request with method, path, status code, and duration. ID tokens, secrets, and full request bodies are never logged.")
@@ -286,7 +330,7 @@ SO THAT requests can be traced and diagnosed without leaking sensitive player da
 
 INFRA Events: N/A — the Leaderboard context uses synchronous REST/JSON over HTTPS for all interactions (`03-context-and-scope.md` §"Technical Context"; `09-architecture-decisions.md` ADR-001 §"Backend API"). No message queues or event topics are part of this architecture.
 
-INFRA Backend tests (Q3): covered by LEADERBOARD-INFRA-001.1 — the CI pipeline runs pytest and pytest-bdd with a temporary SQLite database and no Game Client before publishing the image, satisfying Q3 ("0 browser processes; 0 configured database servers; all scenarios pass before the image is published").
+INFRA Backend tests: covered by LEADERBOARD-INFRA-001.1 — pytest and pytest-bdd run inside the Docker container (`docker run --rm kata-tests`) with a temporary SQLite database and no Game Client, satisfying `08-cross-cutting-concepts.md` §"Testing Approach" ("0 browser processes; 0 configured database servers; all scenarios pass before the image is published").
 
 ---
 
@@ -703,11 +747,11 @@ SO THAT I know whether my score was accepted and what to do if it was not
 ## Implementation Order
 
 ```
-LEADERBOARD-INFRA-001.4   (env vars and secrets — no secrets in repo)
-LEADERBOARD-INFRA-001.3   (SQLite volume — data store and test database)
-LEADERBOARD-INFRA-001.1   (api image CI build, blocked on failing tests)
-LEADERBOARD-INFRA-001.2   (one-command local start, Q4)
-LEADERBOARD-INFRA-001.5   (request logging — one line, no tokens)
+LEADERBOARD-INFRA-001.4   (env vars and secrets — no secrets in repo)      [deferred — needs app code]
+LEADERBOARD-INFRA-001.3   (SQLite volume — data store and test database)   [deferred — needs app code]
+LEADERBOARD-INFRA-001.1   (kata-tests image: build, run, pytest discovery — ready now)
+LEADERBOARD-INFRA-001.2   (one-command local start, Q4)                    [deferred — no Compose file yet]
+LEADERBOARD-INFRA-001.5   (request logging — one line, no tokens)          [deferred — needs app code]
        ↓
 LEADERBOARD-BE-001.1      (Score Endpoint — POST, 201, 422 on bad schema)
 LEADERBOARD-BE-001.2      (Auth Verification — Q5: missing/expired/wrong
