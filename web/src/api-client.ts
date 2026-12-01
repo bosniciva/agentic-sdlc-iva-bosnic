@@ -47,14 +47,21 @@ export class APIClient {
     score: number,
     playTimeSeconds: number,
   ): Promise<string> {
-    const response = await this.#fetch("/scores", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.#idToken}`,
-      },
-      body: JSON.stringify({ score, play_time_seconds: playTimeSeconds }),
-    });
+    let response: Awaited<ReturnType<FetchLike>>;
+    try {
+      response = await this.#fetch("/scores", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${this.#idToken}`,
+        },
+        body: JSON.stringify({ score, play_time_seconds: playTimeSeconds }),
+      });
+    } catch {
+      // Network failure: no response at all. Offer a retry; never surface
+      // the raw error, error object, or stack trace.
+      return "Submission failed. Try again?";
+    }
     if (response.status === 201) {
       return "Score submitted!";
     }
