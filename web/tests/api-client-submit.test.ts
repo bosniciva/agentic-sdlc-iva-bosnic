@@ -1,30 +1,12 @@
-import { expect, test, vi } from "vitest";
+import { expect, test } from "vitest";
 
-import { APIClient } from "../src/api-client";
-import type { SignInProvider } from "../src/api-client";
-
-const RAW_TOKEN = "fake-id-token-abc123";
-
-type FetchCall = {
-  input: string;
-  init: RequestInit | undefined;
-};
+import { RAW_TOKEN, signedInClientWith } from "./helpers/signed-in-client";
+import type { FetchCall } from "./helpers/signed-in-client";
 
 test("LEADERBOARD-FE-001.2-S1: given a signed-in player when submitScore receives HTTP 201 then a confirmation message is returned with no raw status, stack trace or token", async () => {
   // GIVEN
-  const provider: SignInProvider = {
-    signIn: async () => RAW_TOKEN,
-  };
   const calls: FetchCall[] = [];
-  const fakeFetch = async (input: string, init?: RequestInit) => {
-    calls.push({ input, init });
-    return {
-      status: 201,
-      json: async () => ({ id: 7 }),
-    } as Response;
-  };
-  const client = new APIClient(provider, fakeFetch);
-  await client.signIn();
+  const client = await signedInClientWith(201, { id: 7 }, calls);
 
   // WHEN
   const message = await client.submitScore(200, 45);
