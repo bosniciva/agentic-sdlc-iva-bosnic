@@ -97,3 +97,29 @@ def test_leaderboard_infra_001_4_s1_given_env_vars_set_when_app_configured_then_
     assert app.state.auth_config["audience"] == "client-abc"  # nosec B101
     assert app.state.repository is not None  # nosec B101
     assert app.state.repository.db_path == db_path  # nosec B101
+
+
+def test_leaderboard_infra_001_4_s1_given_source_files_when_scanned_then_no_hard_coded_oidc_or_db_values():  # noqa: E501
+    # GIVEN
+    import re
+    from pathlib import Path
+
+    source_dir = Path("src/pacman")
+    forbidden_patterns = {
+        "OIDC issuer URL": re.compile(r"https?://[a-z0-9.-]*google[a-z0-9.-]*\.[a-z]+"),
+        "Google client ID": re.compile(r"[0-9A-Za-z-]+\.apps\.googleusercontent\.com"),
+        "database path": re.compile(r"[\w/.]*scores\.db"),
+    }
+
+    # WHEN
+    offenders = []
+    for source_file in sorted(source_dir.glob("*.py")):
+        if source_file.name == "settings.py":
+            continue  # the DB_PATH default lives here by design
+        content = source_file.read_text()
+        for label, pattern in forbidden_patterns.items():
+            if pattern.search(content):
+                offenders.append(f"{source_file.name}: {label}")
+
+    # THEN
+    assert offenders == []  # nosec B101
