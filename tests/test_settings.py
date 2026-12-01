@@ -123,3 +123,27 @@ def test_leaderboard_infra_001_4_s1_given_source_files_when_scanned_then_no_hard
 
     # THEN
     assert offenders == []  # nosec B101
+
+
+def test_leaderboard_infra_001_4_s1_given_env_vars_set_when_production_app_created_then_settings_wired_in(  # noqa: E501
+    monkeypatch,
+    tmp_path,
+):
+    # GIVEN
+    db_path = str(tmp_path / "prod.db")
+    monkeypatch.setenv("OIDC_ISSUER", "https://accounts.google.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "client-abc")
+    monkeypatch.setenv("DB_PATH", db_path)
+
+    # WHEN
+    from pacman.main import create_production_app
+
+    fastapi_app = create_production_app()
+
+    # THEN
+    assert fastapi_app is not None  # nosec B101
+    assert (
+        fastapi_app.state.auth_config["issuer"] == "https://accounts.google.com"
+    )  # nosec B101
+    assert fastapi_app.state.auth_config["audience"] == "client-abc"  # nosec B101
+    assert fastapi_app.state.repository.db_path == db_path  # nosec B101
