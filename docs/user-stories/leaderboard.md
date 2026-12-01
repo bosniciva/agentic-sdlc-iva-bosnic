@@ -164,7 +164,7 @@ SO THAT tests run in a clean, reproducible environment on any machine with Docke
 
 ### LEADERBOARD-INFRA-001.2: One-command local start of `api` and `web` services (Q4)
 
-> **Deferred: needs application code.** No `compose.yaml` or `docker-compose.yml` exists in the repository yet. This story cannot be verified until the `api` and `web` services are implemented and a Compose file is added.
+> **Deferred: needs application code.** No `compose.yaml` or `docker-compose.yml` exists in the repository yet; the Compose files will be built in this module. This story cannot be verified until the `api` and `web` services are implemented and a Compose file is added.
 
 **Architecture References**:
 - `07-deployment-view.md` §"Local Development"; §"Container Mapping"
@@ -180,7 +180,7 @@ SO THAT any developer can run the full system locally immediately after checkout
 **Scenario ID**: LEADERBOARD-INFRA-001.2-S1
 
 **GIVEN**
-* Docker and Docker Compose are installed on a clean machine
+* Docker and Docker Compose are installed on the local machine
 * The repository is checked out
 * No database server is installed on the host
 
@@ -188,9 +188,9 @@ SO THAT any developer can run the full system locally immediately after checkout
 * The developer runs `docker compose up`
 
 **THEN**
-* Both the `api` and `web` services report healthy status within 60 seconds
-* A GET request to `http://localhost` returns HTTP 200 (SPA served by `web`)
-* A GET request to the leaderboard endpoint returns HTTP 200 (API served by `api`)
+* `docker compose ps` reports both the `api` and `web` services as healthy within 60 seconds
+* A GET request to `http://localhost:8080` returns HTTP 200 (SPA served by `web`)
+* A GET request to `http://localhost:8000/openapi.json` returns HTTP 200 (API served by `api`, document per `08-cross-cutting-concepts.md` §"API Contract and Versioning"; the leaderboard GET route belongs to LEADERBOARD-STORY-002)
 * 0 database servers are installed or started on the host machine
 
 ---
@@ -213,15 +213,16 @@ SO THAT submitted scores survive service restarts in both local development and 
 **Scenario ID**: LEADERBOARD-INFRA-001.3-S1
 
 **GIVEN**
-* The `api` service is running with the SQLite file on a named Docker volume
-* A score row has been written to the database
+* The `api` service is running under `docker compose up` with the SQLite file on the named Docker volume
+* A score row has been written to the database (a POST to `http://localhost:8000/scores` returned HTTP 201)
 
 **WHEN**
-* The `api` container is stopped and restarted
+* The developer runs `docker compose restart api`
 
 **THEN**
-* The previously written score row is present in the database after restart
-* The SQLite file path matches the path configured via environment variable
+* `docker compose ps api` reports the service healthy again
+* `docker compose exec api python -c "import sqlite3, os; con = sqlite3.connect(os.environ['DB_PATH']); print(con.execute('SELECT COUNT(*) FROM scores').fetchone()[0])"` prints `1` — the row written before the restart is still present in the SQLite database (the image has no sqlite3 CLI, so the check uses the Python `sqlite3` module inside the container)
+* `docker volume inspect <volume>` shows the volume still attached to the `api` service, and the SQLite file path matches the path configured via environment variable
 
 #### SCENARIO 2: Tests use a temporary database, not the volume
 
@@ -258,28 +259,31 @@ SO THAT configuration is separated from code and the OIDC provider can be change
 **Scenario ID**: LEADERBOARD-INFRA-001.4-S1
 
 **GIVEN**
-* The `api` container is started with environment variables set for OIDC issuer, client ID, database path, and port
+* The `api` container is started under `docker compose up` with environment variables set for OIDC issuer, client ID, database path, and port (port 8000 on `http://localhost`)
 
 **WHEN**
 * The `api` service starts
 
 **THEN**
-* The service reaches healthy status and responds to requests
+* `docker compose ps api` reports the service healthy
+* A GET request to `http://localhost:8000/openapi.json` returns HTTP 200
 * No hard-coded OIDC issuer, client ID, or database path is present in the application source files
 
-#### SCENARIO 2: detect-secrets pre-commit hook blocks a committed secret
+#### SCENARIO 2: detect-secrets blocks a staged secret
 
 **Scenario ID**: LEADERBOARD-INFRA-001.4-S2
 
 **GIVEN**
-* A developer stages a file containing a string that detect-secrets classifies as a secret (for example an API key pattern)
+* A file containing a string that detect-secrets classifies as a secret (for example an API key pattern) is present in the working tree
+* The detect-secrets pre-commit hook is installed locally
 
 **WHEN**
-* The developer runs `git commit`
+* The developer runs `pre-commit run detect-secrets --all-files`
 
 **THEN**
-* The pre-commit hook exits with a non-zero code
-* The commit is rejected and no secret is stored in the repository
+* The command exits with a non-zero code and names the offending file and line
+* With the offending file removed, `pre-commit run detect-secrets --all-files` exits with code 0
+* No secret is stored in the repository
 
 ---
 
@@ -300,11 +304,11 @@ SO THAT requests can be traced and diagnosed without leaking sensitive player da
 **Scenario ID**: LEADERBOARD-INFRA-001.5-S1
 
 **GIVEN**
-* The `api` service is running with logging enabled
-* A valid score submission request is processed and returns HTTP 201
+* The `api` service is running under `docker compose up` with logging to container stdout
+* A valid score submission request is POSTed to `http://localhost:8000/scores` and returns HTTP 201
 
 **WHEN**
-* The log output is inspected
+* The developer reads the request log with `docker logs <api-container>`
 
 **THEN**
 * Exactly one log line is emitted for that request
@@ -317,20 +321,20 @@ SO THAT requests can be traced and diagnosed without leaking sensitive player da
 **Scenario ID**: LEADERBOARD-INFRA-001.5-S2
 
 **GIVEN**
-* A submission with no ID token is processed and returns HTTP 401
+* A submission with no ID token is POSTed to `http://localhost:8000/scores` and returns HTTP 401
 
 **WHEN**
-* The log output is inspected
+* The developer reads the request log with `docker logs <api-container>`
 
 **THEN**
 * Exactly one log line is emitted containing method `POST`, the submission path, status `401`, and a duration
-* No token value or request body appears in the log
+* No token value or request body appears in the `docker logs` output
 
 ---
 
-INFRA Events: N/A — the Leaderboard context uses synchronous REST/JSON over HTTPS for all interactions (`03-context-and-scope.md` §"Technical Context"; `09-architecture-decisions.md` ADR-001 §"Backend API"). No message queues or event topics are part of this architecture.
+INFRA Events: N/A — the Leaderboard context uses synchronous REST/JSON over HTTP for all local interactions between the SPA and the Game API (`03-context-and-scope.md` §"Technical Context"; `09-architecture-decisions.md` ADR-001 §"Backend API"). No message queues or event topics are part of this architecture.
 
-INFRA Backend tests: covered by LEADERBOARD-INFRA-001.1 — pytest and pytest-bdd run inside the Docker container (`docker run --rm kata-tests`) with a temporary SQLite database and no Game Client, satisfying `08-cross-cutting-concepts.md` §"Testing Approach" ("0 browser processes; 0 configured database servers; all scenarios pass before the image is published").
+INFRA Backend tests: covered by LEADERBOARD-INFRA-001.1 — pytest and pytest-bdd run inside the Docker container (`docker run --rm kata-tests`) with a temporary SQLite database and no Game Client, satisfying `08-cross-cutting-concepts.md` §"Testing Approach" ("0 browser processes; 0 configured database servers; all scenarios pass"). The same suite must pass locally before any image build is used.
 
 ---
 

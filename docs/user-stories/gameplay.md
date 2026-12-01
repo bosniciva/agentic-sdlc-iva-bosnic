@@ -99,67 +99,60 @@ SO THAT I can navigate the game and play without any network round trips during 
 
 ### GAMEPLAY-INFRA-001.1: Build and serve the Game Client as the `web` Docker Compose service
 
-> **Deferred: needs application code.** No `compose.yaml`, `docker-compose.yml`, or frontend source exists in the repository yet. The `web` Compose service (Node 20 SPA build + Caddy) cannot be built or verified until the Game Client is implemented.
-> The `kata-tests` Docker image (`docker build -t kata-tests .` / `docker run --rm kata-tests`) covers the backend pytest suite only and is defined in LEADERBOARD-INFRA-001.1. The Gameplay context has no Python code; its tests run under Vitest, covered by GAMEPLAY-INFRA-001.2 when frontend code exists.
+> **Deferred: needs application code.** No `compose.yaml`, `docker-compose.yml`, or frontend source exists in the repository yet; the Compose files will be built in this module. The `web` Compose service (Node 20 SPA build + Caddy) cannot be built or verified until the Game Client is implemented.
+> The `kata-tests` Docker image (`docker build -t kata-tests .` / `docker run --rm kata-tests`) covers the backend pytest suite only and is defined in LEADERBOARD-INFRA-001.1. The Gameplay context has no Python code; its tests run under Vitest in a Node 20 container, covered by GAMEPLAY-INFRA-001.2 when frontend code exists.
 
 **Architecture References**:
-- `07-deployment-view.md` §"Local Development"; §"CI Environment"; §"Production Environment"; §"Container Mapping" (`web` row)
-- `09-architecture-decisions.md` ADR-001 §"Packaging and CI/CD"; ADR-005 "Deploy production as a single Docker VM"
-- `02-constraints.md` §"Technical Constraints" — Docker, GitHub Actions, Node 20, React 18
+- `07-deployment-view.md` §"Local Development"; §"Container Mapping" (`web` row)
+- `09-architecture-decisions.md` ADR-001 §"Packaging and CI/CD"
+- `02-constraints.md` §"Technical Constraints" — Docker, Node 20, React 18
 
 AS A developer
-I WANT the Game Client SPA built by a Node 20 Dockerfile and served by the `web` Compose service (Caddy)
-SO THAT the game is reachable locally with one command and the same image is deployable in production without further changes
+I WANT the Game Client SPA built by a Node 20 Docker build and served by the `web` Compose service (Caddy) on localhost
+SO THAT the game is reachable locally with one command and the same image is produced by the CI job without further changes
 
 #### SCENARIO 1: `web` service starts and serves the SPA locally (Q4)
 
 **Scenario ID**: GAMEPLAY-INFRA-001.1-S1
 
 **GIVEN**
-* Docker and Docker Compose are installed on a clean machine
-* The repository is checked out
+* Docker and Docker Compose are installed on the local machine
+* The repository is checked out and the `web` service image has been built
 
 **WHEN**
 * The developer runs `docker compose up`
 
 **THEN**
-* The `web` service reaches healthy status within 60 seconds
-* A GET request to `http://localhost` returns HTTP 200 with a response body that contains the React SPA HTML
+* `docker compose ps web` reports the `web` service as healthy within 60 seconds
+* A GET request to `http://localhost:8080` returns HTTP 200 with a response body that contains the React SPA HTML
+* A request to `http://localhost:8080/api/` is forwarded to the `api` service and not served as a static file
 * No database server is installed or started on the host machine
 
-#### SCENARIO 2: GitHub Actions builds the SPA and the `web` image
+#### SCENARIO 2: The SPA image is built and run locally with `docker build` and `docker run`
 
 **Scenario ID**: GAMEPLAY-INFRA-001.1-S2
 
 **GIVEN**
-* A push or pull request triggers the GitHub Actions pipeline
+* Docker is installed on the local machine
+* The repository is checked out and contains the frontend source and the `web` service Dockerfile
 
 **WHEN**
-* The Node 20 build step runs
+* The developer runs `docker build -t web .` (from the frontend build directory) followed by `docker run --rm -p 8080:8080 web`
 
 **THEN**
-* The step exits with code 0 and the built static assets are present
-* A failing build step exits with a non-zero code and no image is published
+* The `docker build` step exits with code 0
+* The `docker run` step starts the container and a GET request to `http://localhost:8080` returns HTTP 200 with the SPA HTML
+* The CI pipeline runs the identical `docker build` command for the `web` image; this scenario verifies that command locally
 
-#### SCENARIO 3: Caddy forwards API calls and serves the SPA in production
+Note: the `web` container listens on port 8080 internally (Caddyfile `:8080`), mapped to host port 8080 with `-p 8080:8080`.
 
-**Scenario ID**: GAMEPLAY-INFRA-001.1-S3
-
-**GIVEN**
-* The `web` service is running on a Linux VM with a registered domain name and TLS configured
-
-**WHEN**
-* A browser requests the SPA root URL over HTTPS
-
-**THEN**
-* Caddy terminates TLS and returns HTTP 200 with the SPA HTML
-* A request to `/api/*` is forwarded to the `api` service and not served as a static file
+INFRA Production deployment: out of scope — localhost Docker only (`07-deployment-view.md` §"Production Environment"; `09-architecture-decisions.md` ADR-005). TLS termination and the registered production domain are not covered by any scenario.
 
 ---
 
-### GAMEPLAY-INFRA-001.2: Configure Vitest for game-logic tests in CI without a browser or canvas
+### GAMEPLAY-INFRA-001.2: Run the Vitest game-logic suite in a Node 20 container, no browser or canvas
 
-> **Deferred: needs application code.** No frontend source or Vitest configuration exists in the repository yet. This story cannot be verified until the Game Client TypeScript source and a `vitest.config.*` file are added.
+> **Deferred: needs application code.** No frontend source or Vitest configuration exists in the repository yet; the Compose files and frontend source will be built in this module. This story cannot be verified until the Game Client TypeScript source and a `vitest.config.*` file are added.
 
 **Architecture References**:
 - `07-deployment-view.md` §"CI Environment"
@@ -169,26 +162,28 @@ SO THAT the game is reachable locally with one command and the same image is dep
 - `02-constraints.md` §"Technical Constraints" — Vitest, Node 20
 
 AS A developer
-I WANT Vitest configured to run Game Engine, Maze, Input Handler, and Renderer unit tests on Node 20 in CI with no browser, canvas, or API process
-SO THAT every pull request verifies game-logic correctness before an image is published, as required by Q2
+I WANT Vitest configured to run Game Engine, Maze, Input Handler, and Renderer unit tests on Node 20 inside a Docker container, with no browser, canvas, or API process
+SO THAT every change verifies game-logic correctness in a reproducible environment on the local machine, and the CI job `web-test` runs the identical command, as required by Q2
 
-#### SCENARIO 1: Vitest runs game-logic tests with no browser or API in CI (Q2)
+#### SCENARIO 1: Vitest runs game-logic tests with no browser or API in a Node 20 container (Q2)
 
 **Scenario ID**: GAMEPLAY-INFRA-001.2-S1
 
 **GIVEN**
-* The GitHub Actions pipeline is running
+* Docker is installed on the local machine
+* The frontend source and `vitest.config.*` are present in `web/`
 * No browser and no Game API process have been started
 
 **WHEN**
-* The Vitest step executes
+* The developer runs `docker run --rm -v "$PWD/web":/app -w /app node:20 sh -c "npm ci && npx vitest run"`
 
 **THEN**
-* All game-logic tests (Game Engine, Maze, Input Handler) run and the step exits with code 0
+* The container prints the Vitest summary for all game-logic tests (Game Engine, Maze, Input Handler, Renderer) and exits with code 0
 * 0 browser processes are started
 * 0 network calls are made during the test run
+* The CI job `web-test` runs the identical `docker run` command and exits 0
 
-#### SCENARIO 2: A failing game-logic test blocks the pipeline
+#### SCENARIO 2: A failing game-logic test makes the container exit non-zero
 
 **Scenario ID**: GAMEPLAY-INFRA-001.2-S2
 
@@ -196,13 +191,16 @@ SO THAT every pull request verifies game-logic correctness before an image is pu
 * At least one Vitest test for Game Engine, Maze, or Input Handler is failing
 
 **WHEN**
-* The Vitest step executes in the pipeline
+* The same `docker run --rm -v "$PWD/web":/app -w /app node:20 sh -c "npm ci && npx vitest run"` command is executed
 
 **THEN**
-* The step exits with a non-zero code
-* No Docker image is published
+* The container prints the failure details for the failing test
+* The container exits with a non-zero code
+* The identical CI job `web-test` also fails
 
 ---
+
+INFRA Data store: N/A — the Gameplay context holds no persistent data; game state lives only in the browser session and is not persisted (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002 §"Consequences": "game state is lost on reload").
 
 INFRA Events: N/A — the Gameplay context has no message queues or event topics; all state is local to the browser session (`05-building-block-view.md` §"Bounded Contexts").
 
@@ -395,7 +393,7 @@ SO THAT the player sees the maze and PacMan position and the 60 FPS / 16.7 ms fr
 
 ```
 GAMEPLAY-INFRA-001.1   (web Compose service, Node 20 build, Caddy)        [deferred — no Compose file or frontend code yet]
-GAMEPLAY-INFRA-001.2   (Vitest in CI, no browser/canvas)                  [deferred — no frontend source or vitest.config yet]
+GAMEPLAY-INFRA-001.2   (Vitest in a Node 20 container, run locally)      [deferred — no frontend source or vitest.config yet]
        ↓
 GAMEPLAY-FE-001.2      (Maze — layout and walkability)
 GAMEPLAY-FE-001.3      (Input Handler — keyboard to intents)
@@ -479,13 +477,13 @@ SO THAT I accumulate a score during play that reflects how many pellets I collec
 
 ## INFRA Sub-Stories
 
-INFRA Deployment: deferred — references GAMEPLAY-INFRA-001.1 (web Compose service, Node 20 SPA build), which is itself deferred pending application code and a Compose file.
+INFRA Deployment: deferred — references GAMEPLAY-INFRA-001.1 (web Compose service, Node 20 SPA build, local `docker build`/`docker run` on `http://localhost:8080`), which is itself deferred pending application code and a Compose file.
 
 INFRA Data store: N/A — pellet state and score are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
 
 INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
 
-INFRA Monitoring: deferred — references GAMEPLAY-INFRA-001.2 (Vitest in CI), which is itself deferred pending frontend source and a `vitest.config.*` file. When GAMEPLAY-INFRA-001.2 is implemented, Scoring tests run under the same Vitest setup (Q2: "Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"). No new INFRA sub-story is needed.
+INFRA Monitoring: deferred — references GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`), which is itself deferred pending frontend source and a `vitest.config.*` file. When GAMEPLAY-INFRA-001.2 is implemented, Scoring tests run under the same Vitest setup (Q2: "Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"). No new INFRA sub-story is needed.
 
 ---
 
@@ -659,7 +657,7 @@ SO THAT I can see my score change as I collect pellets, without any network call
 
 ```
 GAMEPLAY-INFRA-001.1 (reference — web Compose service)   [deferred — see GAMEPLAY-STORY-001]
-GAMEPLAY-INFRA-001.2 (reference — Vitest in CI)          [deferred — see GAMEPLAY-STORY-001; Scoring tests run under existing setup per Q2]
+GAMEPLAY-INFRA-001.2 (reference — Vitest in a Node 20 container)     [deferred — see GAMEPLAY-STORY-001; Scoring tests run under existing setup per Q2]
        ↓
 GAMEPLAY-FE-002.2    (Maze pellet tracking — extend from GAMEPLAY-FE-001.2)
 GAMEPLAY-FE-002.1    (Scoring — pellet accumulation and currentScore/finalScore)
