@@ -18,6 +18,21 @@ services:
       timeout: 5s
       retries: 12
       start_period: 5s
+  web:
+    build:
+      context: web
+      dockerfile: Dockerfile.web
+    ports:
+      - "8080:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:8080"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
 
 volumes:
   gamedb:
