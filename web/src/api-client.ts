@@ -62,8 +62,12 @@ export class APIClient {
       return "Please sign in to submit your score";
     }
     if (response.status === 422) {
-      const body = (await response.json()) as { detail?: string };
-      return body.detail ?? "Score rejected";
+      const body = (await response.json()) as { detail?: unknown };
+      // Only the plausibility rejection carries a user-facing string detail;
+      // a schema error carries a list of objects that must never be shown.
+      return typeof body.detail === "string"
+        ? body.detail
+        : "Your score was rejected.";
     }
     // Other outcomes are specified by FE-001.2-S4; not implemented yet.
     throw new Error(`Unexpected response status: ${response.status}`);
