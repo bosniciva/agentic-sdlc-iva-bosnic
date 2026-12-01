@@ -3,6 +3,8 @@
 import os
 
 REQUIRED_SETTINGS = ("OIDC_ISSUER", "OIDC_CLIENT_ID")
+DEFAULT_DB_PATH = "/data/scores.db"
+DEFAULT_PORT = 8000
 
 
 class MissingSettingError(Exception):
@@ -30,6 +32,6 @@ def load_settings() -> Settings:
     return Settings(
         oidc_issuer=os.environ["OIDC_ISSUER"],
         oidc_client_id=os.environ["OIDC_CLIENT_ID"],
-        db_path=os.environ["DB_PATH"],
-        port=int(os.environ["PORT"]),
+        db_path=os.environ.get("DB_PATH", DEFAULT_DB_PATH),
+        port=int(os.environ.get("PORT", str(DEFAULT_PORT))),
     )
