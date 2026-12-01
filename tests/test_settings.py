@@ -38,3 +38,19 @@ def test_leaderboard_infra_001_4_s1_given_missing_oidc_issuer_when_settings_load
 
     # THEN
     assert "OIDC_ISSUER" in str(excinfo.value)  # nosec B101
+
+
+def test_leaderboard_infra_001_4_s1_given_missing_oidc_client_id_when_settings_loaded_then_error_names_the_variable(  # noqa: E501
+    monkeypatch,
+):
+    # GIVEN
+    monkeypatch.setenv("OIDC_ISSUER", "https://accounts.google.com")
+    monkeypatch.delenv("OIDC_CLIENT_ID", raising=False)
+    from pacman.settings import MissingSettingError, load_settings
+
+    # WHEN
+    with pytest.raises(MissingSettingError) as excinfo:
+        load_settings()  # nosec B106
+
+    # THEN
+    assert "OIDC_CLIENT_ID" in str(excinfo.value)  # nosec B101
