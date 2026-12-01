@@ -21,9 +21,9 @@
 | GAMEPLAY-STORY-004 | Power pellet makes ghosts vulnerable | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
 | GAMEPLAY-STORY-005 | Game over with final score | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
 | LEADERBOARD-STORY-002 | View the leaderboard | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
-| LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | In review | [leaderboard.md](./leaderboard.md) |
-| LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Not started | [leaderboard.md](./leaderboard.md) |
-| GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Not started | [gameplay.md](./gameplay.md) |
+| LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
+| LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
+| GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
 
 ---
 

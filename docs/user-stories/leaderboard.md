@@ -1319,3 +1319,240 @@ LEADERBOARD-STORY-003   (end-to-end: expired token rejected with 401,
 ```
 
 ---
+
+---
+
+# LEADERBOARD-STORY-004: Reject a plausibility-failing score
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 6 ("plausibility checks (for example, maximum possible score and play time)"), 4
+- `05-building-block-view.md` §"Building Block Responsibilities" — Score Validation ("Applies plausibility checks to submitted scores"), API Client
+- `06-runtime-view.md` §"Play a game and submit the score" ("A failed check rejects the submission and shows the reason to the player")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation" ("a plausibility check, not anti-cheat"); §"Error Handling"
+- `09-architecture-decisions.md` ADR-001 §"Consequences" ("the API can only run plausibility checks (e.g. maximum possible score, play time)")
+- `10-quality-requirements.md` Q6
+- `11-risks-and-technical-debts.md` R1
+- Decisions from GAMEPLAY-STORY-004 (point values) and GAMEPLAY-STORY-001/002 (maze layout)
+
+---
+
+## Coverage note (no re-specification)
+
+`src/pacman/score_validation.py` already implements and its tests already cover LEADERBOARD-BE-001.3 S1–S3: a score above the maximum returns 422 and a play time below the minimum returns 422, both distinguishable from a malformed-request 422. Those cases are referenced, not re-specified. New in this bundle: the real `MAX_SCORE` replacing the `100_000` GAP-001 placeholder, the acceptance/rejection boundaries, the negative-score rule, and the Game Client's reaction to a 422.
+
+## Decisions (architecture-silent values; these close GAP-001)
+
+1. **Maze counts.** The fixed layout holds `PELLET_COUNT` = 240 standard pellets and `POWER_PELLET_COUNT` = 4 power pellets (the layout from GAMEPLAY-FE-001.2/002.2 does not fix numbers; these are the decided values).
+2. **MAX_SCORE.** `MAX_SCORE = PELLET_COUNT*10 + POWER_PELLET_COUNT*50 + POWER_PELLET_COUNT*4*200 = 240*10 + 4*50 + 4*4*200 = 2400 + 200 + 3200 = 5800`. A ghost can only be eaten during a power-pellet window, so 4 windows × 4 ghosts × 200 points is the ceiling.
+3. **Score bounds.** A plausible score is `0 ≤ score ≤ 5800`. Negative scores are rejected as plausibility failures (422, `detail` referencing `score`), not schema errors.
+4. **Play time bounds.** `MIN_PLAY_TIME_SECONDS` = 30 (existing implementation): `play_time_seconds ≥ 30` passes; 29 fails. No upper bound on play time (a slow, careful game is plausible).
+5. **Shared constants.** `MAX_SCORE` and `MIN_PLAY_TIME_SECONDS` move from `src/pacman/score_validation.py` (where they are today as the `100_000` GAP-001 placeholder) into a shared module `src/pacman/constants.py` (`MAX_SCORE = 5800`, `MIN_PLAY_TIME_SECONDS = 30`, plus `PELLET_COUNT = 240`, `POWER_PELLET_COUNT = 4` documenting the derivation). The client side carries the same numbers in `web/src/constants.ts` (`PELLET_POINTS = 10`, `POWER_PELLET_POINTS = 50`, `GHOST_EAT_POINTS = 200`, `PELLET_COUNT = 240`, `POWER_PELLET_COUNT = 4`, `MAX_SCORE = 5800`). The pytest suite pins the API-side values; changing either side requires updating both, per the Q7 contract habit. Note: the current `validate_score` has no `score < 0` branch — that check is added by BE-004.1-S3.
+6. **Client reaction.** On a 422 the API Client shows the rejection reason from `detail` and does not retry; the player may start a new game (a resubmission of the same score would fail identically, so no retry path exists).
+
+---
+
+## Original Story
+
+AS A player
+I WANT the API to reject scores that are impossible for one game, with the reason shown to me
+SO THAT the leaderboard contains only plausible results and I understand why a submission was refused
+
+### SCENARIO 1: Score above the maximum is rejected and the reason is shown (end-to-end)
+
+**Scenario ID**: LEADERBOARD-STORY-004-S1
+
+**GIVEN**
+* The `api` service is running on `http://localhost:8000`
+* The player is signed in with a valid ID token
+* The submission payload has `score = 6000` and `play_time_seconds = 120`
+
+**WHEN**
+* The API Client POSTs to `http://localhost:8000/scores`
+
+**THEN**
+* The response is HTTP 422 with a `detail` field that references `score` as a plausibility rejection
+* 0 rows are written to the database
+* The SPA shows the rejection message to the player
+* 0 automatic retry POSTs follow
+
+### SCENARIO 2: A maximum game is accepted
+
+**Scenario ID**: LEADERBOARD-STORY-004-S2
+
+**GIVEN**
+* The player is signed in with a valid ID token
+* The submission payload has `score = 5800` (every pellet, every power pellet, all 16 ghost eats) and `play_time_seconds = 600`
+
+**WHEN**
+* The API Client POSTs to `http://localhost:8000/scores`
+
+**THEN**
+* The response is HTTP 201 and exactly one row is written
+* The row contains score `5800`
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — LEADERBOARD-INFRA-001.1 (kata-tests image; the boundary tests run under the same pytest suite) and LEADERBOARD-INFRA-001.2 (compose, `api` on `http://localhost:8000`).
+
+INFRA Data store: reference — LEADERBOARD-INFRA-001.3; rejected scenarios assert 0 rows written, the accepted boundary writes one row on the existing SQLite volume.
+
+INFRA Events: N/A — synchronous REST/JSON only; no message queues or event topics (`03-context-and-scope.md` §"Technical Context").
+
+INFRA Monitoring: reference — LEADERBOARD-INFRA-001.5; each 422 produces exactly one log line (method, path, status `422`, duration) with no request body, so the rejected score value is never logged.
+
+---
+
+## BE Sub-Stories
+
+### LEADERBOARD-BE-004.1: Replace the MAX_SCORE placeholder and pin the boundaries
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Score Validation
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"; §"Error Handling"
+- `09-architecture-decisions.md` ADR-001 §"Consequences"
+- `10-quality-requirements.md` Q6
+- `11-risks-and-technical-debts.md` R1
+- Decisions rules 2, 3, 4, 5
+
+AS A developer
+I WANT `src/pacman/constants.py` to define `MAX_SCORE = 5800` (replacing the `100_000` placeholder) and `MIN_PLAY_TIME_SECONDS = 30`, and the validation boundaries tested: 5800 accepted, 5801 rejected, negative rejected, play time 30 accepted, 29 rejected
+SO THAT the plausibility window matches what one game can actually produce, satisfying Q6 and closing GAP-001
+
+#### SCENARIO 1: Score exactly MAX_SCORE passes (Q6)
+
+**Scenario ID**: LEADERBOARD-BE-004.1-S1
+
+**GIVEN**
+* The pytest suite runs against a temporary SQLite database
+* A valid ID token is present and the payload is `{"score": 5800, "play_time_seconds": 600}`
+
+**WHEN**
+* Score Validation runs
+
+**THEN**
+* Validation passes and the Repository stores the row
+* The stored row has score `5800`
+
+#### SCENARIO 2: Score MAX_SCORE + 1 is rejected (Q6)
+
+**Scenario ID**: LEADERBOARD-BE-004.1-S2
+
+**GIVEN**
+* The payload is `{"score": 5801, "play_time_seconds": 600}` with a valid token
+
+**WHEN**
+* Score Validation runs
+
+**THEN**
+* The response status is `422` and `detail` references `score` as a plausibility rejection
+* 0 rows are written
+
+#### SCENARIO 3: Negative score is rejected (Q6)
+
+**Scenario ID**: LEADERBOARD-BE-004.1-S3
+
+**GIVEN**
+* The payload is `{"score": -10, "play_time_seconds": 60}` with a valid token
+
+**WHEN**
+* Score Validation runs
+
+**THEN**
+* The response status is `422` and `detail` references `score` (bounds `0..5800`)
+* 0 rows are written
+
+#### SCENARIO 4: Play time exactly 30 passes, 29 fails (Q6)
+
+**Scenario ID**: LEADERBOARD-BE-004.1-S4
+
+**GIVEN**
+* Two payloads with valid tokens: `{"score": 500, "play_time_seconds": 30}` and `{"score": 500, "play_time_seconds": 29}`
+
+**WHEN**
+* Each is submitted
+
+**THEN**
+* The 30-second payload is accepted (HTTP 201, one row)
+* The 29-second payload is rejected (HTTP 422, `detail` referencing `play_time_seconds`, 0 rows)
+
+#### SCENARIO 5: The constants are pinned by the test suite (Q6)
+
+**Scenario ID**: LEADERBOARD-BE-004.1-S5
+
+**GIVEN**
+* `src/pacman/constants.py` contains `MAX_SCORE` and `MIN_PLAY_TIME_SECONDS`
+
+**WHEN**
+* The pytest suite runs
+
+**THEN**
+* A test asserts `MAX_SCORE == 5800` and `MIN_PLAY_TIME_SECONDS == 30`, failing the suite if either value drifts
+* The client-side `web/src/constants.ts` documents the same values in a comment block referencing this story
+
+---
+
+## FE Sub-Stories
+
+### LEADERBOARD-FE-004.1: API Client — show the 422 rejection, never retry
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client
+- `06-runtime-view.md` §"Play a game and submit the score" ("A failed check rejects the submission and shows the reason to the player")
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- `10-quality-requirements.md` Q6
+- Decision rule 6
+
+AS A player
+I WANT the API Client to display the rejection reason from the 422 `detail` field and to stop submitting
+SO THAT I understand the refusal and the API is not spammed with a score that can never pass
+
+#### SCENARIO 1: 422 shows the reason to the player (Q6)
+
+**Scenario ID**: LEADERBOARD-FE-004.1-S1
+
+**GIVEN**
+* A submission with `score = 6000` was sent and the API answered `422` with `{"detail": "score is not plausible (max 5800)"}`
+
+**WHEN**
+* The API Client processes the response
+
+**THEN**
+* The SPA shows a rejection message containing the word "score" and the bound `5800`
+* No uncaught exception occurs
+
+#### SCENARIO 2: No automatic retry after a 422 (Q6)
+
+**Scenario ID**: LEADERBOARD-FE-004.1-S2
+
+**GIVEN**
+* A submission just failed with `422`
+
+**WHEN**
+* 5 seconds pass with no player action
+
+**THEN**
+* 0 further POST requests to `http://localhost:8000/scores` have been made
+* The rejection message remains visible
+
+---
+
+## Implementation Order
+
+```
+LEADERBOARD-INFRA-001.1 (kata-tests image — ready now)
+       ↓
+LEADERBOARD-BE-004.1    (real MAX_SCORE = 5800 + boundary tests —
+                        extends the approved LEADERBOARD-BE-001.3 suite)
+       ↓
+LEADERBOARD-FE-004.1    (422 handling: show reason, no retry)
+       ↓
+LEADERBOARD-STORY-004   (end-to-end: implausible score rejected with the
+                        reason shown; a 5800 maximum game accepted on
+                        http://localhost:8000)
+```
+
+---

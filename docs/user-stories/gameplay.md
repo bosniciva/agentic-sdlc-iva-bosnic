@@ -1604,3 +1604,248 @@ GAMEPLAY-STORY-005   (end-to-end: game ends by loss or last pellet,
 ```
 
 ---
+
+---
+
+# GAMEPLAY-STORY-006: Display submission result to the player
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `03-context-and-scope.md` §"Business Context" (rows "Player – submitting a score" / result feedback)
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Scoring; §"Component View - Game Client"
+- `06-runtime-view.md` §"Play a game and submit the score" ("otherwise the Repository stores the score in SQLite and a confirmation is returned")
+- `08-cross-cutting-concepts.md` §"Error Handling" (401 re-sign-in; 422 rejected score; 5xx as server failures)
+- `10-quality-requirements.md` Q5, Q6
+- `12-glossary.md` §"Technical Terms" — API Client, SPA
+
+---
+
+## Coverage note (no re-specification)
+
+The 401 reaction (token discarded, re-sign-in prompt, no retry) is specified in LEADERBOARD-FE-003.1 and the 422 reaction (rejection reason shown, no retry) in LEADERBOARD-FE-004.1; both are referenced here, not re-specified. The submission itself (POST payload, token handling) is LEADERBOARD-FE-001.2. New in this bundle: the success display after a 201, a generic failure message for network errors and 5xx, and the disabled state of the submit control while a submission is in flight.
+
+## Decisions (architecture-silent values)
+
+1. **Success display.** After a 201 the SPA shows a confirmation containing the submitted score value (from the local game state) and a button that opens the leaderboard view (LEADERBOARD-STORY-002). No rank is computed client-side; ranking is read from `GET /leaderboard`.
+2. **Generic failure.** Network errors and 5xx responses produce one message: "submission failed, try again". Unlike 401 and 422, a retry is player-initiated and allowed, because the same payload can succeed later.
+3. **Submit control.** The submit control is disabled from the moment the POST is dispatched until any outcome (201, 401, 422, 5xx, network error) arrives, so at most one POST per game-over is in flight; double activation is impossible.
+
+---
+
+## Original Story
+
+AS A player
+I WANT to see the result of my score submission — success, a specific rejection, or a failed request — and to have the submit button protected against double submission
+SO THAT I always know the state of my submission and never accidentally submit twice
+
+### SCENARIO 1: Successful submission shows the score (end-to-end)
+
+**Scenario ID**: GAMEPLAY-STORY-006-S1
+
+**GIVEN**
+* A game has ended with final score 900 and play time 45 seconds (GAMEPLAY-STORY-005 complete)
+* The player is signed in and the `api` service answers 201 on `http://localhost:8000/scores`
+
+**WHEN**
+* The player activates the submit control once
+
+**THEN**
+* Exactly one POST is sent
+* The SPA shows a confirmation containing the value `900`
+* A control that opens the leaderboard view is visible
+
+### SCENARIO 2: Network error shows a generic failure and allows retry
+
+**Scenario ID**: GAMEPLAY-STORY-006-S2
+
+**GIVEN**
+* The `api` container is stopped (a GET to `http://localhost:8000/openapi.json` fails)
+* The player activates the submit control
+
+**WHEN**
+* The POST fails with a network error
+
+**THEN**
+* The SPA shows "submission failed, try again"
+* The submit control is re-enabled
+* A player-initiated second activation sends exactly one new POST after the `api` service is running again
+
+### SCENARIO 3: Double activation during an in-flight submission sends one POST
+
+**Scenario ID**: GAMEPLAY-STORY-006-S3
+
+**GIVEN**
+* The submit control was activated and the POST is in flight (no response yet)
+
+**WHEN**
+* The player activates the control 3 more times
+
+**THEN**
+* 0 additional POST requests are sent
+* The control is disabled for the whole in-flight period
+* When the 201 arrives, the confirmation is shown and the control is re-enabled
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, `http://localhost:8080`) and LEADERBOARD-INFRA-001.2 (`api` on `http://localhost:8000`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — this story only displays results; the stored row is written by LEADERBOARD-STORY-001 (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.1/001.2 (Vitest in a Node 20 container): the result-display tests run under the same local `docker run` setup per Q2; the API-side log line for the 201 is covered by LEADERBOARD-INFRA-001.5-S1.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — the result display and submit-control state are pure Game Client behaviour; the API responses (201/401/422/5xx) are already specified in LEADERBOARD-STORY-001/003/004 (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-006.1: Success result display after a 201
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Renderer context
+- `06-runtime-view.md` §"Play a game and submit the score" ("a confirmation is returned")
+- Decision rule 1
+
+AS A player
+I WANT the SPA to show a confirmation with my submitted score after a 201, plus a way to open the leaderboard
+SO THAT I know the submission succeeded and can see how I rank
+
+#### SCENARIO 1: 201 shows the submitted score (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.1-S1
+
+**GIVEN**
+* A game ended with final score 900 and the POST returned 201 (Vitest/React test environment)
+
+**WHEN**
+* The result view renders
+
+**THEN**
+* The view contains the text `900` and a success indication
+* A leaderboard control is present and, when activated, opens the leaderboard view of LEADERBOARD-FE-002.2
+* No rank value is displayed
+
+#### SCENARIO 2: 201 confirmation ends the game-over flow (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.1-S2
+
+**GIVEN**
+* The confirmation is showing
+
+**WHEN**
+* The player activates "new game"
+
+**THEN**
+* A fresh game starts (score 0, 3 lives) and the confirmation is no longer visible
+
+---
+
+### GAMEPLAY-FE-006.2: Generic failure message for network errors and 5xx
+
+**Architecture References**:
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- `06-runtime-view.md` §"Play a game and submit the score"
+- Decision rule 2
+
+AS A player
+I WANT a single generic failure message when the submission cannot reach the API or the API answers 5xx, with a player-initiated retry
+SO THAT I understand the failure is temporary and can try again — unlike 401/422, which have their own non-retry handling (LEADERBOARD-FE-003.1, LEADERBOARD-FE-004.1)
+
+#### SCENARIO 1: 5xx shows the generic message and re-enables the control (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.2-S1
+
+**GIVEN**
+* The POST returned HTTP 500 with an empty body
+
+**WHEN**
+* The result view renders
+
+**THEN**
+* The view shows "submission failed, try again"
+* No raw status code or stack trace is shown to the player
+* The submit control is re-enabled
+
+#### SCENARIO 2: Network error behaves identically (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.2-S2
+
+**GIVEN**
+* The POST failed with a network error (connection refused)
+
+**WHEN**
+* The result view renders
+
+**THEN**
+* The view shows the same message "submission failed, try again"
+* The submit control is re-enabled and a player-initiated retry sends exactly one new POST
+
+---
+
+### GAMEPLAY-FE-006.3: Submit control state — no double submission
+
+**Architecture References**:
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- Decision rule 3
+
+AS A player
+I WANT the submit control disabled while the submission is in flight and re-enabled on every outcome
+SO THAT I cannot send a second POST for the same game result
+
+#### SCENARIO 1: Control is disabled for the whole in-flight period (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.3-S1
+
+**GIVEN**
+* The POST is in flight and has not answered
+
+**WHEN**
+* The player attempts to activate the control 3 times
+
+**THEN**
+* The control reports `disabled = true` throughout
+* 0 additional POSTs are sent
+
+#### SCENARIO 2: Control is re-enabled on every outcome (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.3-S2
+
+**GIVEN**
+* The POST completed with one of: 201, 401, 422, 500, network error
+
+**WHEN**
+* The outcome is processed
+
+**THEN**
+* The control reports `disabled = false` in every case
+* For 401 and 422 the specific handling of LEADERBOARD-FE-003.1 / LEADERBOARD-FE-004.1 takes over (prompt / rejection message, no retry path)
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-006.3    (submit control state machine — depends on the
+                      submit flow of LEADERBOARD-FE-001.2)
+       ↓
+GAMEPLAY-FE-006.1    (success display after 201)
+GAMEPLAY-FE-006.2    (generic failure for network/5xx)
+       ↓
+GAMEPLAY-STORY-006   (end-to-end: submit at http://localhost:8080, see
+                      the 900-score confirmation, leaderboard control,
+                      no double submission, generic failure on api stop)
+```
+
+---
