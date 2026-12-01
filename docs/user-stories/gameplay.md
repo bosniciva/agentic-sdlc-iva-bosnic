@@ -21,7 +21,7 @@
 
 This question does not affect GAMEPLAY-STORY-001 (movement does not involve sign-in), but it must be resolved before LEADERBOARD-STORY-001 is written. Sign-in scenarios in this bundle are written neutrally where they appear.
 
-**Decision needed**: Does the API Client use a full-page redirect, a pop-up, or another mechanism for Google Sign-In?
+**Decision (2026-12-01)**: The API Client uses a pop-up window for Google Sign-In, so the SPA page and any in-progress game state are not lost. This differs from `06-runtime-view.md`, which says "redirect"; that document needs updating.
 
 ---
 

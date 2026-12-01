@@ -21,7 +21,8 @@
 
 `06-runtime-view.md` §"Log in with Google Sign-In" states that the API Client "redirects the player to Google Sign-In using OAuth2/OIDC." `09-architecture-decisions.md` ADR-002 §"Consequences" states "game state is lost on reload." A full-page redirect navigates away from the SPA, losing any in-progress game state. The sign-in scenarios in this bundle are written neutrally: "the player completes Google Sign-In and returns to the SPA with a valid ID token" — without specifying whether this uses a full-page redirect, a pop-up window, or a silent token refresh.
 
-**Decision needed before LEADERBOARD-FE-001.1 is implemented**: Does the API Client use a full-page redirect, a pop-up, or another mechanism for the Google Sign-In flow?
+**Decision (2026-12-01)**: The API Client uses a pop-up window for Google Sign-In, so the SPA page and any in-progress game state are not lost. This differs from `06-runtime-view.md`, which says "redirect"; that document needs updating.
+
 
 ---
 
