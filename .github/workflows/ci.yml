@@ -8,7 +8,10 @@ on:
       - 'tests/**'
       - 'web/**'
       - 'Dockerfile'
+      - 'Dockerfile.api'
+      - 'compose.yaml'
       - 'requirements.txt'
+      - 'scripts/**'
       - '.github/workflows/ci.yml'
   pull_request:
     branches: [main]
@@ -17,7 +20,10 @@ on:
       - 'tests/**'
       - 'web/**'
       - 'Dockerfile'
+      - 'Dockerfile.api'
+      - 'compose.yaml'
       - 'requirements.txt'
+      - 'scripts/**'
       - '.github/workflows/ci.yml'
 
 permissions:
@@ -48,3 +54,14 @@ jobs:
 
       - name: Run web tests
         run: docker run --rm kata-web-tests
+
+  infra-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run infra tests
+        run: |
+          for test_file in tests/infra/*.sh; do
+            bash scripts/run-infra-tests.sh "$test_file"
+          done
