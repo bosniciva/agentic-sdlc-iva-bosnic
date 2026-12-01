@@ -29,14 +29,8 @@ test("LEADERBOARD-FE-001.1-S1: given a completed sign-in when the API Client rec
   }
   vi.stubGlobal("document", new DocumentStub());
 
-  const renderedStrings: string[] = [];
   const provider: SignInProvider = {
-    signIn: async () => {
-      const token = RAW_TOKEN;
-      // simulate a render sink existing while sign-in completes
-      renderedStrings.push("Sign-in complete");
-      return token;
-    },
+    signIn: async () => RAW_TOKEN,
   };
   const client = new APIClient(provider);
 
@@ -47,7 +41,8 @@ test("LEADERBOARD-FE-001.1-S1: given a completed sign-in when the API Client rec
   expect(client.isSignedIn()).toBe(true); // nosec
   expect(writes).toEqual([]); // nosec
   expect(cookieWrites).toEqual([]); // nosec
-  expect(renderedStrings.some((s) => s.includes(RAW_TOKEN))).toBe(false); // nosec
+  expect(JSON.stringify(client)).not.toContain(RAW_TOKEN); // nosec
+  expect(String(client)).not.toContain(RAW_TOKEN); // nosec
 
   vi.unstubAllGlobals();
 });

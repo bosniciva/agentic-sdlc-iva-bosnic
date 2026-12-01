@@ -14,17 +14,20 @@ export interface SignInProvider {
  * or the DOM.
  */
 export class APIClient {
-  private idToken: string | null = null;
+  #idToken: string | null = null;
+  #signInProvider: SignInProvider;
 
-  constructor(private readonly signInProvider: SignInProvider) {}
+  constructor(signInProvider: SignInProvider) {
+    this.#signInProvider = signInProvider;
+  }
 
   /** Completes sign-in via the provider and keeps the token in memory. */
   async signIn(): Promise<void> {
-    this.idToken = await this.signInProvider.signIn();
+    this.#idToken = await this.#signInProvider.signIn();
   }
 
   /** True when a sign-in token is held for the current session. */
   isSignedIn(): boolean {
-    return this.idToken !== null;
+    return this.#idToken !== null;
   }
 }
