@@ -667,3 +667,678 @@ GAMEPLAY-STORY-002   (end-to-end: player collects pellets in a browser,
                       score increments by PELLET_POINTS per pellet,
                       pellet removed from maze, 0 network calls)
 ```
+
+---
+
+# GAMEPLAY-STORY-003: Ghosts chase PacMan and a collision costs a life
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("avoid or eat ghosts"), 7 ("Game logic (maze, ghosts, collisions) is testable on its own")
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI ("Determines ghost movement and behaviour"), Game Engine ("Advances game state each frame and coordinates the other game components"), Scoring ("Tracks pickups and collisions"), Renderer; §"Bounded Contexts" (Gameplay model includes "ghost, life")
+- `06-runtime-view.md` §"Play a game and submit the score" ("the engine reads the Maze, updates Ghost AI and Scoring, and draws through the Renderer, all without a network call")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"; §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop client-side"; "collision detection ... in the client")
+- `10-quality-requirements.md` Q1, Q2
+- `11-risks-and-technical-debts.md` R6
+- `12-glossary.md` §"Domain Terms" — Ghost ("One of four enemies whose movement is controlled by the Ghost AI component"), Life ("One of the remaining chances PacMan has before the game ends")
+
+---
+
+## Decisions (GAP-002)
+
+The architecture states that there are exactly four ghosts (`01-introduction-and-goals.md` §"Out of scope": "One fixed maze and four ghosts only"), that Ghost AI "determines ghost movement and behaviour" (Ch5 §"Building Block Responsibilities"), and that Scoring "tracks pickups and collisions", but it does not define the chase algorithm, the starting life count, or the post-collision reset. The following decisions close that gap:
+
+1. **`STARTING_LIVES` = 3.** The constant name is kept in the sub-story text; scenarios use the concrete value 3.
+2. **Ghost movement.** On each tick every ghost moves one walkable tile: among the four neighbouring tiles that `Maze.isWalkable()` accepts, the ghost picks the one with the smallest Manhattan distance to PacMan's tile; ties are broken in the fixed order up, left, down, right.
+3. **Post-collision reset.** A collision decreases lives by 1, and PacMan and all four ghosts return to their start tiles. The Maze layout gains four ghost start tiles (an extension of the fixed layout from GAMEPLAY-FE-001.2; the approved bundle is not changed here — this line defines the addition).
+4. **Same-frame position swap counts as a collision.**
+
+---
+
+## Original Story
+
+AS A player
+I WANT the four ghosts to chase PacMan through the maze each frame, with a collision costing one of my lives
+SO THAT the game has tension and my remaining lives are tracked correctly, all without network round trips
+
+### SCENARIO 1: A ghost moves toward PacMan and a collision costs a life
+
+**Scenario ID**: GAMEPLAY-STORY-003-S1
+
+**GIVEN**
+* A game is in progress with 3 lives remaining
+* Ghost G is on a corridor tile and PacMan is on the tile that G's next step enters
+
+**WHEN**
+* The Game Engine processes the next frame and moves G onto PacMan's tile
+
+**THEN**
+* The collision is detected and one life is deducted: 2 lives remain
+* Scoring is notified of the collision exactly once
+* PacMan and all four ghosts return to their start tiles (Decisions GAP-002, rule 3)
+* 0 network requests are made
+
+### SCENARIO 2: Ghosts move without crossing walls
+
+**Scenario ID**: GAMEPLAY-STORY-003-S2
+
+**GIVEN**
+* A game is in progress and all four ghosts are on corridor tiles
+* A ghost is adjacent to a wall tile in its intended direction
+
+**WHEN**
+* The Game Engine processes the next frame
+
+**THEN**
+* The ghost moves to a walkable corridor tile only; no ghost occupies a wall tile
+* The Renderer draws the updated ghost positions on the Canvas
+* 0 network requests are made
+
+### SCENARIO 3: A ghost passes PacMan's tile without stopping on it — no collision when positions swap
+
+**Scenario ID**: GAMEPLAY-STORY-003-S3
+
+**GIVEN**
+* PacMan is on tile A and ghost G is on tile B, adjacent
+* PacMan's next move enters B while G's next move enters A in the same frame
+
+**WHEN**
+* The Game Engine processes that frame
+
+**THEN**
+* The same-frame swap counts as a collision (Decisions GAP-002, rule 4): 2 lives remain and all characters return to their start tiles
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — ghost positions and lives are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Ghost AI tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"), so they run under the existing setup; no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — Ghost AI, collision detection, and lives run entirely in the Game Client browser. There is no server-side component in the Gameplay bounded context (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-003.1: Implement Ghost AI — one ghost step per frame, walkable tiles only, toward PacMan
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Ghost
+
+AS A developer
+I WANT Ghost AI to move each of the four ghosts at most one tile per frame: among the walkable neighbouring tiles, the one with the smallest Manhattan distance to PacMan, ties broken up, left, down, right
+SO THAT ghosts chase the player within the maze rules and the logic is unit-testable without a canvas, satisfying Q2
+
+> Movement rule per Decisions GAP-002, rule 2. The four ghost start tiles are part of the Maze layout (rule 3).
+
+#### SCENARIO 1: Ghost moves one walkable step toward PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S1
+
+**GIVEN**
+* A `GhostAI` instance is initialised with a maze, ghost G on tile `(5, 5)`, and PacMan on tile `(5, 9)` (Vitest environment, no browser or canvas)
+* The tiles between them along the corridor are walkable
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(5, 6)` — Manhattan distance to PacMan drops from 4 to 3
+
+#### SCENARIO 2: Ghost never enters a wall tile (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S2
+
+**GIVEN**
+* Ghost G is on a corridor tile whose only non-wall neighbour tiles are behind it
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is a corridor tile with `Maze.isWalkable(tile) === true`
+* The returned tile is never a wall tile
+
+#### SCENARIO 3: Ties are broken up, left, down, right (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S3
+
+**GIVEN**
+* Ghost G is on tile `(5, 5)` and PacMan is on tile `(4, 4)`, so the up neighbour `(4, 5)` and the left neighbour `(5, 4)` both have Manhattan distance 1 to PacMan
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(4, 5)` (tie-break order up before left)
+* `Maze.isWalkable((4, 5))` is `true`
+
+#### SCENARIO 4: Ghost moves at most one tile per frame (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S4
+
+**GIVEN**
+* Ghost G is on tile `(5, 5)` and PacMan is far away (more than one tile)
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once for a single frame
+
+**THEN**
+* The returned tile is adjacent to `(5, 5)` (Manhattan distance exactly 1)
+* No network call is made
+
+---
+
+### GAMEPLAY-FE-003.2: Extend the Game Engine — update Ghost AI each frame and detect collisions
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine ("Advances game state each frame and coordinates the other game components")
+- `06-runtime-view.md` §"Play a game and submit the score" ("the engine ... updates Ghost AI and Scoring, and draws through the Renderer, all without a network call")
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop, state updates, collision detection, and Canvas rendering in the client")
+- `10-quality-requirements.md` Q1, Q2
+
+AS A developer
+I WANT the Game Engine to update all four ghosts through Ghost AI on every frame and to detect when a ghost's tile equals PacMan's tile
+SO THAT collisions are caught exactly at the frame they happen and the engine stays inside the 16.7 ms frame budget, satisfying Q1
+
+#### SCENARIO 1: Engine moves ghosts and calls Scoring on collision (Q1, Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.2-S1
+
+**GIVEN**
+* A `GameEngine` is initialised with a Maze, PacMan at tile P, four ghosts, a mocked Ghost AI, and a mocked Scoring (Vitest environment)
+* The mocked Ghost AI returns tile P as the next move of ghost G
+
+**WHEN**
+* `GameEngine.tick()` is called once
+
+**THEN**
+* `GhostAI.nextMove()` is called once for each of the four ghosts
+* `Scoring.onCollision()` is called exactly once (ghost G shares PacMan's tile)
+* PacMan and all four ghosts are placed back on their start tiles in the game state
+* `Renderer.drawFrame()` is called once with the reset positions
+* No network call is made
+
+#### SCENARIO 2: No collision when tiles differ (Q1, Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.2-S2
+
+**GIVEN**
+* All four ghosts are on tiles different from PacMan's tile after the move
+
+**WHEN**
+* `GameEngine.tick()` is called once
+
+**THEN**
+* `Scoring.onCollision()` is not called
+* Ghost positions are updated in the game state
+
+#### SCENARIO 3: Frame with ghost updates stays within the frame budget (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-003.2-S3
+
+**GIVEN**
+* A game is running in a desktop browser with four ghosts active
+
+**WHEN**
+* The Game Engine processes 60 consecutive frames that include Ghost AI updates and collision checks
+
+**THEN**
+* Each frame completes in ≤ 16.7 ms
+* 0 network requests are made during those frames
+
+---
+
+### GAMEPLAY-FE-003.3: Extend Scoring — track lives and decrement on collision
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring ("Tracks pickups and collisions"); §"Bounded Contexts" (Gameplay model includes "life")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Life
+
+AS A developer
+I WANT Scoring to track the remaining lives starting at `STARTING_LIVES` = 3 and to decrement by exactly one on each collision, and to report `livesRemaining() === 0` when the last life is lost
+SO THAT the game can detect the game-over condition in GAMEPLAY-STORY-005 and the player sees a correct life count
+
+> `STARTING_LIVES` = 3 per Decisions GAP-002, rule 1. On `livesRemaining() === 0`, the engine triggers the reset of PacMan and all four ghosts to their start tiles (rule 3) — the game-over flow itself is GAMEPLAY-STORY-005.
+
+#### SCENARIO 1: Lives start at 3 and decrement on collision (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.3-S1
+
+**GIVEN**
+* A `Scoring` instance is initialised with `STARTING_LIVES` = 3 (Vitest environment)
+
+**WHEN**
+* `Scoring.onCollision()` is called once
+
+**THEN**
+* `Scoring.livesRemaining()` returns `2`
+
+#### SCENARIO 2: Reaching zero lives reports game over (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.3-S2
+
+**GIVEN**
+* `Scoring.livesRemaining()` returns `1`
+
+**WHEN**
+* `Scoring.onCollision()` is called once
+
+**THEN**
+* `Scoring.livesRemaining()` returns `0`
+* `Scoring.isGameOver()` returns `true`
+
+#### SCENARIO 3: Lives never go below zero (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.3-S3
+
+**GIVEN**
+* `Scoring.livesRemaining()` returns `0`
+
+**WHEN**
+* `Scoring.onCollision()` is called once
+
+**THEN**
+* `Scoring.livesRemaining()` still returns `0`
+* No exception is thrown
+
+---
+
+### GAMEPLAY-FE-003.4: Extend the Renderer — draw the four ghosts and the remaining lives
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer ("Draws the current game state to the HTML5 Canvas")
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q1
+- `11-risks-and-technical-debts.md` R6
+- `12-glossary.md` §"Domain Terms" — Ghost, Life
+
+AS A player
+I WANT the Renderer to draw the four ghosts at their current tiles and the number of remaining lives each frame
+SO THAT I can see the threats and my life count while playing, without network calls
+
+#### SCENARIO 1: Renderer draws all four ghosts (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-003.4-S1
+
+**GIVEN**
+* A Canvas 2D context mock is provided (Vitest environment)
+* A game state with four ghosts at distinct corridor tiles is available
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least four drawing calls (`fillRect` or equivalent) place the ghosts at their tiles
+* No exception is thrown
+* 0 network calls are made
+
+#### SCENARIO 2: Renderer includes the remaining life count (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-003.4-S2
+
+**GIVEN**
+* A Canvas 2D context mock is provided
+* A game state with `livesRemaining` set to L
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one drawing call on the context mock includes or references the value L (for example via `fillText`)
+* 0 network calls are made
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 (reference — web Compose service)   [deferred — see GAMEPLAY-STORY-001]
+GAMEPLAY-INFRA-001.2 (reference — Vitest in a Node 20 container) [deferred — see GAMEPLAY-STORY-001;
+       Ghost AI tests run under the same setup per Q2]
+       ↓
+GAMEPLAY-FE-003.1    (Ghost AI — one walkable step per frame toward PacMan)
+GAMEPLAY-FE-003.3    (Scoring — lives tracking, STARTING_LIVES = 3)
+       ↓
+GAMEPLAY-FE-003.2    (Game Engine — ghost updates per frame + collision detection)
+       ↓
+GAMEPLAY-FE-003.4    (Renderer — ghosts and life count)
+       ↓
+GAMEPLAY-STORY-003   (end-to-end: ghosts chase PacMan in a browser, collision
+                      costs one life, 0 network calls, 60 FPS)
+```
+
+---
+
+---
+
+# GAMEPLAY-STORY-004: Power pellet makes ghosts vulnerable
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("avoid or eat ghosts"), 7
+- `05-building-block-view.md` §"Building Block Responsibilities" — Maze ("Holds the layout, pellets, and walkability rules"), Ghost AI ("Determines ghost movement and behaviour"), Scoring ("Tracks pickups and collisions"), Game Engine, Renderer
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- `12-glossary.md` §"Domain Terms" — Power pellet ("A larger pellet that temporarily allows PacMan to eat ghosts"), Ghost, Score
+
+---
+
+## Decisions (architecture-silent values)
+
+The architecture names power pellets and ghost eating but fixes no numbers or behaviour details. These decisions close the silence; they also resolve GAP-001 from GAMEPLAY-STORY-002:
+
+1. **Point values.** `PELLET_POINTS` = 10, `POWER_PELLET_POINTS` = 50, `GHOST_EAT_POINTS` = 200. These are the concrete values behind the constants in GAMEPLAY-STORY-002 and LEADERBOARD-STORY-001.
+2. **Vulnerable window.** Collecting a power pellet makes all four ghosts vulnerable for `VULNERABLE_SECONDS` = 6 seconds (360 frames at 60 FPS), measured by the Game Engine's frame counter.
+3. **Vulnerable movement.** During the window each ghost moves one walkable tile per tick to the neighbouring tile with the largest Manhattan distance from PacMan (fleeing), same tie-break order up, left, down, right.
+4. **Eating a ghost.** When PacMan's tile equals a vulnerable ghost's tile, the ghost is eaten: `GHOST_EAT_POINTS` = 200 is added to the score and the ghost returns to its start tile, vulnerable state removed. Colliding with a non-vulnerable ghost follows GAMEPLAY-STORY-003 (one life lost).
+5. **Window end.** When the 360 frames elapse, all remaining ghosts become non-vulnerable in the same frame.
+
+---
+
+## Original Story
+
+AS A player
+I WANT collecting a power pellet to make the ghosts vulnerable for 6 seconds so that I can eat them for 200 points each
+SO THAT I can defend myself against the ghosts and earn extra score, without network round trips
+
+### SCENARIO 1: PacMan eats a power pellet and then a vulnerable ghost
+
+**Scenario ID**: GAMEPLAY-STORY-004-S1
+
+**GIVEN**
+* A game is in progress with score 100 and no power pellet collected yet
+* A power pellet is on the tile PacMan enters
+
+**WHEN**
+* PacMan moves onto the power pellet tile and, within the next frames, moves onto the tile of a vulnerable ghost
+
+**THEN**
+* The power pellet is removed from the Maze and 50 points are added (score 150)
+* All four ghosts become vulnerable for 360 frames
+* Eating the vulnerable ghost adds 200 points (score 350) and returns that ghost to its start tile as non-vulnerable
+* 0 network requests are made
+
+### SCENARIO 2: The vulnerability window expires
+
+**Scenario ID**: GAMEPLAY-STORY-004-S2
+
+**GIVEN**
+* A power pellet was collected 360 frames ago and no other power pellet was collected since
+* PacMan has not eaten any of the ghosts
+
+**WHEN**
+* The Game Engine processes frame 361
+
+**THEN**
+* All four ghosts are non-vulnerable again
+* A subsequent collision with a ghost costs one life per GAMEPLAY-STORY-003, not points
+* No power pellet is present on PacMan's previously entered tile (it is not restored)
+
+### SCENARIO 3: Collision during the window with an already-eaten ghost's start tile
+
+**Scenario ID**: GAMEPLAY-STORY-004-S3
+
+**GIVEN**
+* The vulnerability window is still active (fewer than 360 frames since collection)
+* An eaten ghost has returned to its start tile as non-vulnerable
+
+**WHEN**
+* PacMan moves onto that ghost's start tile while the ghost occupies it
+
+**THEN**
+* The collision is a normal one: one life is lost and all characters reset to their start tiles (GAMEPLAY-STORY-003 rule)
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — the vulnerability window and power pellet state are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Power pellet and vulnerable-ghost tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"); no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — power pellet, vulnerability, and ghost-eating logic run entirely in the Game Client browser. There is no server-side component in the Gameplay bounded context (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-004.1: Extend Maze — power pellet tiles and collection
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Maze ("Holds the layout, pellets, and walkability rules")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Power pellet
+
+AS A developer
+I WANT the Maze to hold the power pellet tiles of the fixed layout, expose `hasPowerPellet(t)` / `collectPowerPellet(t)`, and prevent double collection
+SO THAT the power pellet is consumed exactly once and the Game Engine can start the vulnerability window, per Decisions rule 2
+
+#### SCENARIO 1: Collecting a power pellet removes it (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.1-S1
+
+**GIVEN**
+* A `Maze` instance is initialised from the fixed layout (Vitest environment)
+* Tile T is a power pellet tile: `Maze.hasPowerPellet(T)` returns `true`
+
+**WHEN**
+* `Maze.collectPowerPellet(T)` is called
+
+**THEN**
+* `Maze.hasPowerPellet(T)` returns `false`
+* `Maze.powerPelletsRemaining()` decreases by exactly 1
+
+#### SCENARIO 2: The same power pellet cannot be collected twice (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.1-S2
+
+**GIVEN**
+* `Maze.collectPowerPellet(T)` has already been called for tile T
+
+**WHEN**
+* `Maze.collectPowerPellet(T)` is called a second time
+
+**THEN**
+* `Maze.hasPowerPellet(T)` remains `false`
+* `Maze.powerPelletsRemaining()` does not decrease further
+* No exception is thrown
+
+---
+
+### GAMEPLAY-FE-004.2: Extend Ghost AI — vulnerable movement and the 6-second window
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- `12-glossary.md` §"Domain Terms" — Power pellet, Ghost
+
+AS A developer
+I WANT Ghost AI to move vulnerable ghosts to the walkable neighbour with the largest Manhattan distance from PacMan (tie-break up, left, down, right), and the Game Engine to end vulnerability after 360 frames
+SO THAT ghosts visibly flee during the 6-second window and become dangerous again exactly when it expires, per Decisions rules 2, 3, and 5
+
+#### SCENARIO 1: Vulnerable ghost flees PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.2-S1
+
+**GIVEN**
+* A `GhostAI` instance is initialised with a maze, ghost G on tile `(5, 5)`, PacMan on tile `(5, 9)`, and `vulnerable = true` (Vitest environment)
+* The corridor tiles behind G are walkable
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(5, 4)` — Manhattan distance to PacMan grows from 4 to 5
+
+#### SCENARIO 2: Window ends exactly at frame 360 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.2-S2
+
+**GIVEN**
+* A power pellet was collected on frame 0
+* A `GameEngine` frame counter is at 359 with all four ghosts vulnerable
+
+**WHEN**
+* `GameEngine.tick()` runs frame 360
+
+**THEN**
+* All four ghosts still have `vulnerable = true`
+
+**WHEN**
+* `GameEngine.tick()` runs frame 361
+
+**THEN**
+* All four ghosts have `vulnerable = false`
+
+#### SCENARIO 3: Non-vulnerable ghost keeps chasing (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.2-S3
+
+**GIVEN**
+* Ghost G is on tile `(5, 5)`, PacMan on tile `(5, 9)`, and `vulnerable = false`
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(5, 6)` (chase rule from GAMEPLAY-FE-003.1)
+
+---
+
+### GAMEPLAY-FE-004.3: Extend Scoring — ghost eating and the vulnerable collision rule
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring ("Tracks pickups and collisions")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Score, Power pellet
+
+AS A developer
+I WANT Scoring to add 200 points on `onGhostEaten()` and the Game Engine to treat a collision with a vulnerable ghost as an eat (ghost to its start tile) and with a non-vulnerable ghost as a life loss
+SO THAT the two collision outcomes are correct and testable, per Decisions rule 4
+
+#### SCENARIO 1: Eating a vulnerable ghost adds 200 points (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.3-S1
+
+**GIVEN**
+* A `Scoring` instance with score 150 and 3 lives (Vitest environment)
+
+**WHEN**
+* `Scoring.onGhostEaten()` is called once
+
+**THEN**
+* `Scoring.currentScore()` returns `350`
+* `Scoring.livesRemaining()` still returns `3` (no life lost)
+
+#### SCENARIO 2: Engine routes the two collision outcomes (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.3-S2
+
+**GIVEN**
+* A `GameEngine` with mocked Ghost AI, Scoring, and Renderer
+* Ghost G1 is vulnerable and on PacMan's next tile; ghost G2 is non-vulnerable
+
+**WHEN**
+* PacMan moves onto G1's tile and `GameEngine.tick()` is called
+
+**THEN**
+* `Scoring.onGhostEaten()` is called once; `Scoring.onCollision()` is not called
+* G1 is placed on its start tile with `vulnerable = false`
+
+**WHEN**
+* Later, PacMan moves onto G2's tile while it is non-vulnerable
+
+**THEN**
+* `Scoring.onCollision()` is called once; `Scoring.onGhostEaten()` is not called
+* All characters reset to their start tiles (GAMEPLAY-STORY-003 rule)
+
+---
+
+### GAMEPLAY-FE-004.4: Extend the Renderer — draw vulnerable ghosts distinctly
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q1
+- `11-risks-and-technical-debts.md` R6
+
+AS A player
+I WANT the Renderer to draw vulnerable ghosts in a distinct fill colour (palette value `VULNERABLE_COLOR = "#2121ff"`) and normal ghosts in `GHOST_COLOR = "#ff2121"`
+SO THAT I can see at a glance which ghosts I can eat, without network calls
+
+#### SCENARIO 1: Vulnerable and normal ghosts use different colours (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-004.4-S1
+
+**GIVEN**
+* A Canvas 2D context mock is provided (Vitest environment)
+* A game state with ghost G1 `vulnerable = true` and ghost G2 `vulnerable = false`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one drawing call for G1 uses fill colour `#2121ff`
+* At least one drawing call for G2 uses fill colour `#ff2121`
+* 0 network calls are made
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-004.1    (Maze power pellet tiles — extends GAMEPLAY-FE-002.2)
+GAMEPLAY-FE-004.2    (Ghost AI vulnerable movement + 360-frame window —
+                      extends GAMEPLAY-FE-003.1 and the Game Engine)
+       ↓
+GAMEPLAY-FE-004.3    (Scoring onGhostEaten + collision routing —
+                      extends GAMEPLAY-FE-002.1 and GAMEPLAY-FE-003.2)
+       ↓
+GAMEPLAY-FE-004.4    (Renderer vulnerable colour — extends GAMEPLAY-FE-003.4)
+       ↓
+GAMEPLAY-STORY-004   (end-to-end: power pellet collected in a browser,
+                      ghosts flee for 6 s, eaten ghost gives 200 points,
+                      0 network calls)
+```
+
+---
