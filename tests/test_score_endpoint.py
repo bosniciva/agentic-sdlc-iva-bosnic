@@ -72,6 +72,7 @@ def test_leaderboard_be_001_1_s1_given_valid_payload_when_posted_then_201_with_r
     assert "token" not in columns  # nosec B101
 
 
+# LEADERBOARD-STORY-001-S2: no token -> 401, 0 rows (API-level end-to-end)
 def test_leaderboard_story_001_s2_given_no_auth_header_when_posted_then_401_zero_rows(
     fresh_client,
 ):
