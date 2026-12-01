@@ -7,7 +7,9 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from pacman.auth import verify_token
+from pacman.repository import Repository
 from pacman.score_validation import ImplausibleScoreError, validate_score
+from pacman.settings import load_settings
 
 _access_log = logging.getLogger("pacman.access")
 
@@ -34,17 +36,26 @@ async def _log_access(request: Request, call_next):
 
 
 # Auth config is set on app.state so tests can inject a fake identity provider.
-# Production startup must replace this with real OIDC values.
-app.state.auth_config = {
-    "public_key": None,
-    "algorithm": "RS256",
-    "audience": None,
-    "issuer": None,
-}
+# Production configuration comes from environment variables (LEADERBOARD-INFRA-001.4).
+app.state.auth_config = {}
 
 # Repository is set on app.state so tests can inject a tmp-path instance.
-# Production startup must replace this with the real db path.
+# Production configuration comes from the DB_PATH environment variable.
 app.state.repository = None
+
+
+def configure_app() -> None:
+    """Wire non-secret settings from the environment into the app."""
+    settings = load_settings()
+    # The public key is fetched from the OIDC provider's JWKS endpoint at
+    # startup in production; tests inject a fake provider's key instead.
+    app.state.auth_config = {
+        "public_key": None,
+        "algorithm": "RS256",
+        "audience": settings.oidc_client_id,
+        "issuer": settings.oidc_issuer,
+    }
+    app.state.repository = Repository(settings.db_path)
 
 
 class ScoreSubmission(BaseModel):

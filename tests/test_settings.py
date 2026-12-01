@@ -73,3 +73,27 @@ def test_leaderboard_infra_001_4_s1_given_only_required_vars_set_when_settings_l
     # THEN
     assert settings.db_path == "/data/scores.db"  # nosec B101
     assert settings.port == 8000  # nosec B101
+
+
+def test_leaderboard_infra_001_4_s1_given_env_vars_set_when_app_configured_then_settings_are_wired_in(  # noqa: E501
+    monkeypatch,
+    tmp_path,
+):
+    # GIVEN
+    db_path = str(tmp_path / "wired.db")
+    monkeypatch.setenv("OIDC_ISSUER", "https://accounts.google.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "client-abc")
+    monkeypatch.setenv("DB_PATH", db_path)
+
+    # WHEN
+    from pacman.app import app, configure_app
+
+    configure_app()
+
+    # THEN
+    assert (
+        app.state.auth_config["issuer"] == "https://accounts.google.com"
+    )  # nosec B101
+    assert app.state.auth_config["audience"] == "client-abc"  # nosec B101
+    assert app.state.repository is not None  # nosec B101
+    assert app.state.repository._db_path == db_path  # nosec B101
