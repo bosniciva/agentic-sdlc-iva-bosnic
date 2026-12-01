@@ -164,8 +164,6 @@ SO THAT tests run in a clean, reproducible environment on any machine with Docke
 
 ### LEADERBOARD-INFRA-001.2: One-command local start of `api` and `web` services (Q4)
 
-> **Deferred: needs application code.** No `compose.yaml` or `docker-compose.yml` exists in the repository yet; the Compose files will be built in this module. This story cannot be verified until the `api` and `web` services are implemented and a Compose file is added.
-
 **Architecture References**:
 - `07-deployment-view.md` §"Local Development"; §"Container Mapping"
 - `09-architecture-decisions.md` ADR-004 ("database file lives on a Docker volume in local development"); ADR-005
@@ -196,8 +194,6 @@ SO THAT any developer can run the full system locally immediately after checkout
 ---
 
 ### LEADERBOARD-INFRA-001.3: SQLite database on a Docker volume — data survives restart
-
-> **Deferred: needs application code.** This story cannot be verified until the Repository and the `api` service are implemented.
 
 **Architecture References**:
 - `07-deployment-view.md` §"Local Development" ("SQLite is a file on a local Docker volume"); §"Production Environment" ("SQLite is a file on a named Docker volume"); §"Container Mapping" (Game Database row)
@@ -243,8 +239,6 @@ SO THAT submitted scores survive service restarts in both local development and 
 
 ### LEADERBOARD-INFRA-001.4: Configuration via environment variables — no secrets in the repository
 
-> **Deferred: needs application code.** This story cannot be verified until the `api` service reads configuration from environment variables.
-
 **Architecture References**:
 - `08-cross-cutting-concepts.md` §"Configuration and Secrets" ("Non-secret settings such as the API URL, OIDC issuer and client ID, database path, and port come from environment variables. No secrets are stored in the repository; the detect-secrets pre-commit hook enforces this.")
 - `09-architecture-decisions.md` ADR-003 §"Consequences" ("Changing provider would change token verification configuration, not the API contract")
@@ -288,8 +282,6 @@ SO THAT configuration is separated from code and the OIDC provider can be change
 ---
 
 ### LEADERBOARD-INFRA-001.5: Request logging — one line per request, ID tokens and bodies never logged
-
-> **Deferred: needs application code.** This story cannot be verified until the `api` service emits structured request logs.
 
 **Architecture References**:
 - `08-cross-cutting-concepts.md` §"Logging" ("The Game API logs one line per request with method, path, status code, and duration. ID tokens, secrets, and full request bodies are never logged.")
@@ -751,11 +743,11 @@ SO THAT I know whether my score was accepted and what to do if it was not
 ## Implementation Order
 
 ```
-LEADERBOARD-INFRA-001.4   (env vars and secrets — no secrets in repo)      [deferred — needs app code]
-LEADERBOARD-INFRA-001.3   (SQLite volume — data store and test database)   [deferred — needs app code]
+LEADERBOARD-INFRA-001.4   (env vars and secrets — no secrets in repo)
+LEADERBOARD-INFRA-001.3   (SQLite volume — data store and test database)
 LEADERBOARD-INFRA-001.1   (kata-tests image: build, run, pytest discovery — ready now)
-LEADERBOARD-INFRA-001.2   (one-command local start, Q4)                    [deferred — no Compose file yet]
-LEADERBOARD-INFRA-001.5   (request logging — one line, no tokens)          [deferred — needs app code]
+LEADERBOARD-INFRA-001.2   (one-command local start, Q4)
+LEADERBOARD-INFRA-001.5   (request logging — one line, no tokens)
        ↓
 LEADERBOARD-BE-001.1      (Score Endpoint — POST, 201, 422 on bad schema)
 LEADERBOARD-BE-001.2      (Auth Verification — Q5: missing/expired/wrong
