@@ -2,6 +2,12 @@
 
 import os
 
+REQUIRED_SETTINGS = ("OIDC_ISSUER", "OIDC_CLIENT_ID")
+
+
+class MissingSettingError(Exception):
+    """A required environment variable is not set."""
+
 
 class Settings:
     def __init__(self, oidc_issuer: str, oidc_client_id: str, db_path: str, port: int):
@@ -16,6 +22,11 @@ def load_settings() -> Settings:
 
     OIDC_ISSUER and OIDC_CLIENT_ID are required; DB_PATH and PORT have defaults.
     """
+    for name in REQUIRED_SETTINGS:
+        if not os.environ.get(name):
+            raise MissingSettingError(
+                f"required environment variable {name} is not set"
+            )
     return Settings(
         oidc_issuer=os.environ["OIDC_ISSUER"],
         oidc_client_id=os.environ["OIDC_CLIENT_ID"],

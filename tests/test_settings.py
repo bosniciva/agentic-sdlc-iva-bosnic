@@ -1,5 +1,7 @@
 """LEADERBOARD-INFRA-001.4 — configuration via environment variables."""
 
+import pytest
+
 
 def test_leaderboard_infra_001_4_s1_given_all_env_vars_set_when_settings_loaded_then_values_read_from_env(  # noqa: E501
     monkeypatch,
@@ -20,3 +22,19 @@ def test_leaderboard_infra_001_4_s1_given_all_env_vars_set_when_settings_loaded_
     assert settings.oidc_client_id == "client-abc"  # nosec B101
     assert settings.db_path == "/data/test-scores.db"  # nosec B101
     assert settings.port == 9000  # nosec B101
+
+
+def test_leaderboard_infra_001_4_s1_given_missing_oidc_issuer_when_settings_loaded_then_error_names_the_variable(  # noqa: E501
+    monkeypatch,
+):
+    # GIVEN
+    for name in ("OIDC_ISSUER", "OIDC_CLIENT_ID", "DB_PATH", "PORT"):
+        monkeypatch.delenv(name, raising=False)
+    from pacman.settings import MissingSettingError, load_settings
+
+    # WHEN
+    with pytest.raises(MissingSettingError) as excinfo:
+        load_settings()  # nosec B106
+
+    # THEN
+    assert "OIDC_ISSUER" in str(excinfo.value)  # nosec B101
