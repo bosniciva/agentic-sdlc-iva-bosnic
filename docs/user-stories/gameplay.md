@@ -1342,3 +1342,265 @@ GAMEPLAY-STORY-004   (end-to-end: power pellet collected in a browser,
 ```
 
 ---
+
+---
+
+# GAMEPLAY-STORY-005: Game over with final score
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("reach an end-of-game state with a final score"), 4
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, Scoring ("computes the final score"), API Client, Renderer; §"Component View - Game Client" ("Scoring hands the final score to the API Client")
+- `06-runtime-view.md` §"Play a game and submit the score" ("The Game Engine measures play time from game start to game over. At game over, Scoring hands the final score and play time to the API Client")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- `12-glossary.md` §"Domain Terms" — Score, Play time, Life
+
+---
+
+## Decisions (architecture-silent values)
+
+1. **Game-over conditions.** The game ends when either (a) `Scoring.livesRemaining() === 0` (loss), or (b) `Maze.pelletsRemaining() === 0` and `Maze.powerPelletsRemaining() === 0` (win: every standard and power pellet collected). No other end condition exists.
+2. **Play time.** The Game Engine counts frames from game start to game over; play time in seconds is `floor(frames / 60)` at 60 FPS.
+3. **End state.** On game over the engine stops updating game state (no further ghost or PacMan movement) and hands `Scoring.finalScore()` and the play time to the API Client exactly once. The submission UI is GAMEPLAY-STORY-006.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the game to end with a final score and play time when I lose my last life or eat every pellet
+SO THAT a well-defined result exists that can be submitted to the leaderboard
+
+### SCENARIO 1: Losing the last life ends the game with the final score
+
+**Scenario ID**: GAMEPLAY-STORY-005-S1
+
+**GIVEN**
+* A game is in progress with 1 life remaining, score 500, and 300 frames elapsed
+
+**WHEN**
+* PacMan collides with a non-vulnerable ghost (losing the last life)
+
+**THEN**
+* `Scoring.isGameOver()` returns `true` and the game state stops updating
+* `Scoring.finalScore()` returns `500`
+* The play time handed over is `5` seconds (300 frames / 60)
+* The final score and play time are handed to the API Client exactly once
+* 0 network requests are made during the handoff (the POST itself is LEADERBOARD-STORY-001 / GAMEPLAY-STORY-006)
+
+### SCENARIO 2: Eating the last pellet ends the game
+
+**Scenario ID**: GAMEPLAY-STORY-005-S2
+
+**GIVEN**
+* A game is in progress with 2 lives, score 900, 420 frames elapsed
+* `Maze.pelletsRemaining()` is `1` and `Maze.powerPelletsRemaining()` is `0`
+
+**WHEN**
+* PacMan moves onto the last standard pellet tile
+
+**THEN**
+* `Scoring.isGameOver()` returns `true` and the game state stops updating
+* `Scoring.finalScore()` returns `900`
+* The play time handed over is `7` seconds
+* The final score and play time are handed to the API Client exactly once
+
+### SCENARIO 3: Input after game over has no effect
+
+**Scenario ID**: GAMEPLAY-STORY-005-S3
+
+**GIVEN**
+* The game has ended (`Scoring.isGameOver()` is `true`)
+
+**WHEN**
+* The player presses ArrowRight 10 times
+
+**THEN**
+* PacMan's tile position is unchanged across 10 further engine frames
+* The ghost positions are unchanged
+* No second handoff to the API Client occurs
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — the final score and play time are in-memory game state; nothing is persisted until LEADERBOARD-STORY-001 writes through the Repository (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Game-over tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"); no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — game-over detection and the final-score handoff run entirely in the Game Client browser. The Game API first becomes involved at submission, covered by LEADERBOARD-STORY-001 (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-005.1: Extend the Game Engine — end conditions and the one-time handoff
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, API Client
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+
+AS A developer
+I WANT the Game Engine to stop updating game state when `Scoring.isGameOver()` is `true` or all pellets are collected, and to hand the final score and play time to the API Client exactly once
+SO THAT the game cannot continue after its end and the submission has one well-defined trigger, per Decisions rules 1 and 3
+
+#### SCENARIO 1: Zero lives stops the loop and triggers the handoff (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.1-S1
+
+**GIVEN**
+* A `GameEngine` with mocked Scoring and API Client (Vitest environment), 1 life remaining, 300 frames elapsed
+
+**WHEN**
+* `Scoring.onCollision()` fires (last life lost) and `GameEngine.tick()` is called
+
+**THEN**
+* `APIClient.receiveFinalScore(500, 5)` is called exactly once (score and play time in seconds)
+* A further `GameEngine.tick()` changes no ghost or PacMan position
+
+#### SCENARIO 2: Last pellet stops the loop and triggers the handoff (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.1-S2
+
+**GIVEN**
+* A `GameEngine` with 2 lives, 420 frames elapsed, `Maze.pelletsRemaining()` = 1, `Maze.powerPelletsRemaining()` = 0
+
+**WHEN**
+* PacMan's move collects the last standard pellet
+
+**THEN**
+* `APIClient.receiveFinalScore(900, 7)` is called exactly once
+* `Maze.pelletsRemaining()` returns `0` and the engine takes no further movement updates
+
+---
+
+### GAMEPLAY-FE-005.2: Extend Scoring — finalScore and play time reporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring ("computes the final score")
+- `06-runtime-view.md` §"Play a game and submit the score" ("Scoring hands the final score and play time to the API Client")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Score, Play time
+
+AS A developer
+I WANT Scoring to expose `finalScore()` (the score accumulated at game over, frozen) and the Game Engine to derive play time as `floor(frames / 60)`
+SO THAT the submitted payload carries one stable final score and an integer play time in seconds, per Decisions rule 2
+
+#### SCENARIO 1: finalScore is frozen after game over (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.2-S1
+
+**GIVEN**
+* A `Scoring` instance with score 500 and `isGameOver() === true` (Vitest environment)
+
+**WHEN**
+* `Scoring.onPelletCollected()` is called twice more
+
+**THEN**
+* `Scoring.finalScore()` still returns `500`
+
+#### SCENARIO 2: Play time is floor(frames / 60) (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.2-S2
+
+**GIVEN**
+* A `GameEngine` at frame 299 of a game that ends on frame 300
+
+**WHEN**
+* Game over occurs on frame 300
+
+**THEN**
+* The play time handed to the API Client is `5` seconds (floor(300/60))
+
+#### SCENARIO 3: Play time for a sub-second game is 0 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.2-S3
+
+**GIVEN**
+* A game ends on frame 59
+
+**WHEN**
+* Game over occurs
+
+**THEN**
+* The play time handed over is `0` seconds
+
+---
+
+### GAMEPLAY-FE-005.3: Extend the Renderer — game-over state on the Canvas
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q1
+- `11-risks-and-technical-debts.md` R6
+
+AS A player
+I WANT the Renderer to draw a static game-over state showing the final score
+SO THAT I can see the game has ended and what my result is, without network calls (the submission prompt is GAMEPLAY-STORY-006)
+
+#### SCENARIO 1: Renderer draws the final score in the game-over state (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-005.3-S1
+
+**GIVEN**
+* A Canvas 2D context mock is provided (Vitest environment)
+* A game state with `isGameOver = true` and `finalScore` = 500
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one drawing call includes or references the value `500` (for example via `fillText`)
+* No exception is thrown and 0 network calls are made
+
+#### SCENARIO 2: Renderer keeps drawing after game over without state changes (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-005.3-S2
+
+**GIVEN**
+* The game state is game-over and static
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called 60 times
+
+**THEN**
+* Each frame completes in ≤ 16.7 ms
+* PacMan and ghost positions are identical in all 60 frames
+* 0 network calls are made
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-005.2    (Scoring finalScore + play time — extends GAMEPLAY-FE-002.1)
+       ↓
+GAMEPLAY-FE-005.1    (Game Engine end conditions + one-time handoff —
+                      extends GAMEPLAY-FE-003.2)
+       ↓
+GAMEPLAY-FE-005.3    (Renderer game-over state — extends GAMEPLAY-FE-003.4)
+       ↓
+GAMEPLAY-STORY-005   (end-to-end: game ends by loss or last pellet,
+                      final score and play time handed to the API Client,
+                      0 network calls during play)
+```
+
+---
