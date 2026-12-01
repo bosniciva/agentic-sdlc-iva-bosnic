@@ -96,4 +96,4 @@ def test_leaderboard_infra_001_4_s1_given_env_vars_set_when_app_configured_then_
     )  # nosec B101
     assert app.state.auth_config["audience"] == "client-abc"  # nosec B101
     assert app.state.repository is not None  # nosec B101
-    assert app.state.repository._db_path == db_path  # nosec B101
+    assert app.state.repository.db_path == db_path  # nosec B101

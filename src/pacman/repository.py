@@ -8,6 +8,11 @@ class Repository:
         self._db_path = db_path
         self._init_schema()
 
+    @property
+    def db_path(self) -> str:
+        """Path of the SQLite database file backing this repository."""
+        return self._db_path
+
     def _init_schema(self) -> None:
         with sqlite3.connect(self._db_path) as conn:
             conn.execute(
