@@ -55,6 +55,14 @@ jobs:
       - name: Run web tests
         run: docker run --rm kata-web-tests
 
+  web-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build web image
+        run: docker build -f web/Dockerfile.web -t web web
+
   infra-test:
     runs-on: ubuntu-latest
     steps:
