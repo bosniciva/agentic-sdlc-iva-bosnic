@@ -18,4 +18,36 @@ export class Maze {
     const char = row[tile.col];
     return char !== undefined && !WALL_CHARS.has(char);
   }
+
+  /** The tile PacMan starts on. */
+  pacmanStart(): Tile {
+    return this.findUnique("P");
+  }
+
+  /** The four tiles the ghosts start on. */
+  ghostStarts(): Tile[] {
+    return this.findAll("G");
+  }
+
+  private findUnique(char: string): Tile {
+    const tiles = this.findAll(char);
+    if (tiles.length !== 1) {
+      throw new Error(
+        `layout must contain exactly one '${char}' tile, found ${tiles.length}`,
+      );
+    }
+    return tiles[0];
+  }
+
+  private findAll(char: string): Tile[] {
+    const tiles: Tile[] = [];
+    MAZE_LAYOUT.forEach((row, rowIndex) => {
+      [...row].forEach((c, colIndex) => {
+        if (c === char) {
+          tiles.push({ row: rowIndex, col: colIndex });
+        }
+      });
+    });
+    return tiles;
+  }
 }
