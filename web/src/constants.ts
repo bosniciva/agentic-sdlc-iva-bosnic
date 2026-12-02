@@ -22,3 +22,6 @@ export const POWER_PELLET_POINTS = 50;
 
 /** Points for eating one ghost (GAP-001, decided 2026-12-01; used by STORY-004). */
 export const GHOST_EAT_POINTS = 200;
+
+/** Lives at the start of a game (GAP-002, rule 1). */
+export const STARTING_LIVES = 3;

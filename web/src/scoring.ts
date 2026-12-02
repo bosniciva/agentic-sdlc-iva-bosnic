@@ -1,4 +1,9 @@
-import { GHOST_EAT_POINTS, PELLET_POINTS, POWER_PELLET_POINTS } from "./constants";
+import {
+  GHOST_EAT_POINTS,
+  PELLET_POINTS,
+  POWER_PELLET_POINTS,
+  STARTING_LIVES,
+} from "./constants";
 import type { PelletEvents } from "./game-engine";
 
 /**
@@ -8,6 +13,7 @@ import type { PelletEvents } from "./game-engine";
  */
 export class Scoring implements PelletEvents {
   #score = 0;
+  #lives = STARTING_LIVES;
 
   /** Points collected so far in the current game. */
   currentScore(): number {
@@ -27,5 +33,15 @@ export class Scoring implements PelletEvents {
   /** A ghost was eaten during a power-pellet window (STORY-004). */
   onGhostEaten(): void {
     this.#score += GHOST_EAT_POINTS;
+  }
+
+  /** Lives left in the current game (GAMEPLAY-FE-003.3). */
+  livesRemaining(): number {
+    return this.#lives;
+  }
+
+  /** A ghost caught PacMan: one life is lost (GAMEPLAY-FE-003.3-S1). */
+  onCollision(): void {
+    this.#lives -= 1;
   }
 }
