@@ -1,6 +1,7 @@
 import type { Maze, Tile } from "./maze";
 import type { Intent } from "./input-handler";
 import type { GameState } from "./renderer";
+import { STEP_INTERVAL_MS } from "./constants";
 
 /** What the engine reads from the Input Handler. */
 export interface IntentSource {
@@ -36,6 +37,8 @@ export class GameEngine {
   #pacman: Tile;
   /** The direction PacMan is currently travelling, or null before first move. */
   #currentDir: Intent | null = null;
+  /** Accumulated time in ms since the last step (GAMEPLAY-FE-001.1-S4). */
+  #accumulator = 0;
 
   constructor(maze: Maze, input: IntentSource, drawer: FrameDrawer) {
     this.#maze = maze;
@@ -47,6 +50,19 @@ export class GameEngine {
   /** PacMan's current tile position. */
   pacmanTile(): Tile {
     return this.#pacman;
+  }
+
+  /**
+   * Feeds elapsed wall-clock time into the engine (GAMEPLAY-FE-001.1-S4).
+   * Runs one tick per full STEP_INTERVAL_MS and carries the remainder
+   * over to the next call.
+   */
+  advance(deltaMs: number): void {
+    this.#accumulator += deltaMs;
+    while (this.#accumulator >= STEP_INTERVAL_MS) {
+      this.tick();
+      this.#accumulator -= STEP_INTERVAL_MS;
+    }
   }
 
   /** Processes exactly one frame. */
