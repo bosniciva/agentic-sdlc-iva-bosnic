@@ -45,6 +45,14 @@ export interface HandoffTarget {
 /** What the engine asks the Ghost AI each frame (GAMEPLAY-FE-003.1). */
 export interface GhostSource {
   nextMove(ghost: Tile): Tile;
+  /** Mark all ghosts as vulnerable (power pellet collected). */
+  makeVulnerable?(ghosts: Tile | readonly Tile[]): void;
+  /** Clear vulnerability for one eaten ghost's current tile. */
+  clearVulnerable?(ghost: Tile): void;
+  /** Clear vulnerability for all ghosts (window expired). */
+  endVulnerable?(): void;
+  /** True while this ghost tile is marked vulnerable. */
+  isVulnerable?(ghost: Tile): boolean;
 }
 
 function sameTile(a: Tile, b: Tile): boolean {
@@ -98,6 +106,11 @@ export class GameEngine {
   #gameOver = false;
   /** True after the handoff has been dispatched. */
   #handoffSent = false;
+  /**
+   * The frame number when the current vulnerability window started.
+   * -1 means no active window (GAMEPLAY-FE-004.2-S2).
+   */
+  #vulnStartFrame = -1;
 
   constructor(
     maze: Maze,
@@ -154,6 +167,15 @@ export class GameEngine {
    */
   tick(): void {
     this.#frames += 1;
+
+    // End vulnerability window after 360 frames (GAMEPLAY-FE-004.2-S2).
+    if (
+      this.#vulnStartFrame >= 0 &&
+      this.#frames - this.#vulnStartFrame >= 360
+    ) {
+      this.#ghostAI?.endVulnerable?.();
+      this.#vulnStartFrame = -1;
+    }
 
     if (this.#gameOver) {
       // Draw the static end screen but do nothing else.
@@ -248,6 +270,10 @@ export class GameEngine {
     if (this.#maze.hasPowerPellet(tile)) {
       this.#maze.collectPowerPellet(tile);
       this.#scoring?.onPowerPelletCollected();
+      // Start vulnerability window: mark all current ghosts vulnerable
+      // and record the start frame (GAMEPLAY-FE-004.2-S2).
+      this.#ghostAI?.makeVulnerable?.(this.#ghosts);
+      this.#vulnStartFrame = this.#frames;
     }
   }
 

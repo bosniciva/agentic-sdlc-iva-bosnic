@@ -40,9 +40,13 @@ export class GhostAI {
   /**
    * Mark a ghost tile as vulnerable (power pellet collected).
    * Called by the Game Engine for every ghost when a power pellet is eaten.
+   * Accepts an array so the engine can mark all ghosts in one call.
    */
-  makeVulnerable(ghost: Tile): void {
-    this.#vulnerable.add(tileKey(ghost));
+  makeVulnerable(ghosts: Tile | readonly Tile[]): void {
+    const list = Array.isArray(ghosts) ? ghosts : [ghosts];
+    for (const g of list) {
+      this.#vulnerable.add(tileKey(g));
+    }
   }
 
   /**
