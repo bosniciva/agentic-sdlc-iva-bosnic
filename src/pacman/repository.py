@@ -43,3 +43,20 @@ class Repository:
                 (subject_id, display_name, score, play_time_seconds),
             )
             return cursor.lastrowid
+
+    def top_scores(self, limit: int = 10) -> list[dict]:
+        """Return the top *limit* rows ordered by score DESC, play_time ASC, id ASC.
+
+        Each row is a dict with keys: display_name, score, play_time_seconds.
+        The Google subject_id is never included in the result.
+        """
+        with sqlite3.connect(self._db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute(
+                "SELECT display_name, score, play_time_seconds "
+                "FROM scores "
+                "ORDER BY score DESC, play_time_seconds ASC, id ASC "
+                "LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(row) for row in rows]
