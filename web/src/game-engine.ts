@@ -19,6 +19,11 @@ export interface PelletEvents {
   onPowerPelletCollected(): void;
 }
 
+/** What the engine reads from the Scoring component for rendering. */
+export interface ScoringSource extends PelletEvents {
+  currentScore(): number;
+}
+
 const DELTAS: Readonly<Record<Intent, Tile>> = {
   up: { row: -1, col: 0 },
   left: { row: 0, col: -1 },
@@ -45,19 +50,19 @@ export class GameEngine {
   #currentDir: Intent | null = null;
   /** Accumulated time in ms since the last step (GAMEPLAY-FE-001.1-S4). */
   #accumulator = 0;
-  /** Notified of pellet pickups (GAMEPLAY-FE-002.2-S3). */
-  #pelletEvents: PelletEvents | null;
+  /** Notified of pellet pickups and read for the score (GAMEPLAY-FE-002.1). */
+  #scoring: ScoringSource | null;
 
   constructor(
     maze: Maze,
     input: IntentSource,
     drawer: FrameDrawer,
-    pelletEvents?: PelletEvents,
+    scoring?: ScoringSource,
   ) {
     this.#maze = maze;
     this.#input = input;
     this.#drawer = drawer;
-    this.#pelletEvents = pelletEvents ?? null;
+    this.#scoring = scoring ?? null;
     this.#pacman = maze.pacmanStart();
   }
 
@@ -90,7 +95,7 @@ export class GameEngine {
         this.#pacman = target;
         this.#currentDir = intent;
         this.#collectAt(target);
-        this.#drawer.drawFrame({ maze: this.#maze, pacman: this.#pacman });
+        this.#drawer.drawFrame(this.#state());
         return;
       }
     }
@@ -104,19 +109,28 @@ export class GameEngine {
       }
     }
 
-    this.#drawer.drawFrame({ maze: this.#maze, pacman: this.#pacman });
+    this.#drawer.drawFrame(this.#state());
   }
 
   /** Collects any pellet on PacMan's new tile and notifies the seam. */
   #collectAt(tile: Tile): void {
     if (this.#maze.hasPellet(tile)) {
       this.#maze.collectPellet(tile);
-      this.#pelletEvents?.onPelletCollected();
+      this.#scoring?.onPelletCollected();
     }
     if (this.#maze.hasPowerPellet(tile)) {
       this.#maze.collectPowerPellet(tile);
-      this.#pelletEvents?.onPowerPelletCollected();
+      this.#scoring?.onPowerPelletCollected();
     }
+  }
+
+  /** The GameState for the current position, including the score. */
+  #state(): GameState {
+    return {
+      maze: this.#maze,
+      pacman: this.#pacman,
+      score: this.#scoring?.currentScore() ?? 0,
+    };
   }
 
   #step(from: Tile, dir: Intent): Tile {

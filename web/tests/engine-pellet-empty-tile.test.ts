@@ -16,7 +16,7 @@ describe("GAMEPLAY-FE-002.2-S3: Walking over an empty tile does not trigger a pe
     const onPowerPelletCollected = vi.fn();
     const engine = new GameEngine(maze, input.source, {
       drawFrame: renderer.drawFrame,
-    }, { onPelletCollected, onPowerPelletCollected });
+    }, { onPelletCollected, onPowerPelletCollected, currentScore: () => 0 });
 
     // PacMan starts at (23,14); the tile to the right, (23,15), holds a
     // standard pellet, and the start tile (23,14) has none (P tile)
