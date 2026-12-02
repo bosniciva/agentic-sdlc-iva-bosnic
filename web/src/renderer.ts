@@ -8,7 +8,7 @@ export interface GameState {
 
 /** The slice of the Canvas 2D context the Renderer uses (mockable). */
 export interface Context2DLike {
-  fillStyle: string;
+  fillStyle: unknown;
   fillRect(x: number, y: number, w: number, h: number): void;
   fillText(text: string, x: number, y: number): void;
 }
