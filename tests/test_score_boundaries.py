@@ -1,0 +1,40 @@
+"""Score validation boundary tests (LEADERBOARD-BE-004.1).
+
+Closes GAP-001: replaces the 100_000 placeholder with MAX_SCORE = 5800.
+Derivation: 240 pellets × 10 + 4 power pellets × 50 + 4 windows × 4 ghosts × 200
+           = 2400 + 200 + 3200 = 5800.
+"""
+
+import sqlite3
+
+from pacman.constants import MAX_SCORE, MIN_PLAY_TIME_SECONDS
+
+VALID_PAYLOAD_MAX = {"score": MAX_SCORE, "play_time_seconds": 600}
+
+
+def test_leaderboard_be_004_1_s5_constants_are_pinned():
+    # GIVEN / WHEN — import the constants module
+
+    # THEN — values match the architecture decision
+    assert MAX_SCORE == 5800  # nosec B101
+    assert MIN_PLAY_TIME_SECONDS == 30  # nosec B101
+
+
+def test_leaderboard_be_004_1_s1_given_score_at_max_when_validated_then_passes(
+    fresh_client, make_token
+):
+    # GIVEN — payload with score exactly MAX_SCORE = 5800 and long play time
+    client, db_path = fresh_client
+    token = make_token()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    response = client.post("/scores", json=VALID_PAYLOAD_MAX, headers=headers)
+
+    # THEN — accepted; one row stored with score 5800
+    assert response.status_code == 201  # nosec B101
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT score FROM scores").fetchall()
+    conn.close()
+    assert len(rows) == 1  # nosec B101
+    assert rows[0][0] == MAX_SCORE  # nosec B101
