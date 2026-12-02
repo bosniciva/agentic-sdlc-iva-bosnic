@@ -29,10 +29,18 @@ export function App() {
       drawFrame: (state) => renderer.drawFrame(state, context),
     });
 
-    // 60 FPS game loop; the engine advances one tile-based step per frame
+    // 60 FPS render loop; the engine advances one tile-based step per
+    // STEP_INTERVAL_MS (GAMEPLAY-FE-001.1-S4) and keeps PacMan's current
+    // direction between steps (GAMEPLAY-FE-001.1-S3)
+    engine.tick(); // draw the first frame before the loop starts
+
     let frameHandle = 0;
-    const loop = () => {
-      engine.tick();
+    let lastTime = performance.now();
+    const loop = (now: number) => {
+      // cap the delta so a hidden tab does not fast-forward the game
+      const deltaMs = Math.min(now - lastTime, 250);
+      lastTime = now;
+      engine.advance(deltaMs);
       frameHandle = requestAnimationFrame(loop);
     };
     frameHandle = requestAnimationFrame(loop);
