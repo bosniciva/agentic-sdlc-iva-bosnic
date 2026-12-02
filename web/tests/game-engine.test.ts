@@ -1,22 +1,7 @@
 import { describe, expect, test, vi } from "vitest";
 import { GameEngine } from "../src/game-engine";
 import { Maze, type Tile } from "../src/maze";
-import type { GameState } from "../src/renderer";
-import type { Intent } from "../src/input-handler";
-
-function fakeInput(intent: Intent) {
-  return { currentIntent: () => intent };
-}
-
-function recordingRenderer() {
-  const frames: GameState[] = [];
-  return {
-    drawFrame: (state: GameState) => {
-      frames.push(state);
-    },
-    frames,
-  };
-}
+import { fakeInput, recordingRenderer } from "./helpers/engine-deps";
 
 describe("GAMEPLAY-FE-001.1-S1: Game Engine processes one frame — valid move", () => {
   test("given intent right and an open tile when tick is called then pacman advances and one frame is drawn", () => {
