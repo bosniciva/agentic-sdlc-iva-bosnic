@@ -26,6 +26,20 @@ export interface ScoringSource extends PelletEvents {
   onCollision?(): void;
   /** Lives left, drawn by the Renderer (GAMEPLAY-FE-003.4). */
   livesRemaining?(): number;
+  /** True when the last life was lost (GAMEPLAY-FE-005.1). */
+  isGameOver?(): boolean;
+  /** The frozen final score at game over (GAMEPLAY-FE-005.2). */
+  finalScore?(): number;
+}
+
+/**
+ * Receives the final score and play time exactly once at game over
+ * (GAMEPLAY-FE-005.1 / GAMEPLAY-STORY-005 Decisions rule 3).
+ * No network calls are made by the engine; the implementor decides
+ * how to forward the data (e.g. the APIClient queues a POST later).
+ */
+export interface HandoffTarget {
+  receiveFinalScore(score: number, playTimeSeconds: number): void;
 }
 
 /** What the engine asks the Ghost AI each frame (GAMEPLAY-FE-003.1). */
@@ -53,6 +67,13 @@ const DELTAS: Readonly<Record<Intent, Tile>> = {
  *   Each tick: if the intent tile is walkable, move there and make the
  *   intent the current direction; otherwise if the current direction's
  *   tile is walkable, keep moving; otherwise stay.
+ *
+ * Game-over rule (GAMEPLAY-STORY-005 Decisions):
+ *   The game ends when scoring.isGameOver() OR
+ *   (maze.pelletsRemaining()===0 AND maze.powerPelletsRemaining()===0).
+ *   Evaluated at the END of tick(), after pellet collection and collision.
+ *   Once over: tick() draws but does not move anything, and calls the
+ *   HandoffTarget exactly once.
  */
 export class GameEngine {
   #maze: Maze;
@@ -69,6 +90,14 @@ export class GameEngine {
   #ghostAI: GhostSource | null;
   /** Current ghost tiles; empty when no Ghost AI is wired. */
   #ghosts: Tile[];
+  /** Receives final score + play time exactly once at game over. */
+  #handoff: HandoffTarget | null;
+  /** Frames processed since game start (GAMEPLAY-FE-005.2-S2). */
+  #frames = 0;
+  /** True after the game-over condition has been reached. */
+  #gameOver = false;
+  /** True after the handoff has been dispatched. */
+  #handoffSent = false;
 
   constructor(
     maze: Maze,
@@ -76,12 +105,14 @@ export class GameEngine {
     drawer: FrameDrawer,
     scoring?: ScoringSource,
     ghostAI?: GhostSource,
+    handoff?: HandoffTarget,
   ) {
     this.#maze = maze;
     this.#input = input;
     this.#drawer = drawer;
     this.#scoring = scoring ?? null;
     this.#ghostAI = ghostAI ?? null;
+    this.#handoff = handoff ?? null;
     this.#pacman = maze.pacmanStart();
     this.#ghosts = this.#ghostAI ? maze.ghostStarts() : [];
   }
@@ -110,12 +141,26 @@ export class GameEngine {
   }
 
   /**
-   * Processes exactly one frame. Ghosts choose their move from PacMan's
-   * position before he moves; then PacMan moves; then a collision (shared
-   * tile, or a same-frame swap) costs a life and resets every character to
-   * its start tile (GAP-002, rules 3 and 4).
+   * Processes exactly one frame.
+   *
+   * When game over: draws the static game-over state and dispatches the
+   * handoff once; never moves PacMan or ghosts.
+   *
+   * Otherwise: ghosts choose their move from PacMan's position before he
+   * moves; then PacMan moves; then a collision (shared tile, or a
+   * same-frame swap) costs a life and resets every character to its start
+   * tile (GAP-002, rules 3 and 4).  After all that, the game-over
+   * condition is evaluated.
    */
   tick(): void {
+    this.#frames += 1;
+
+    if (this.#gameOver) {
+      // Draw the static end screen but do nothing else.
+      this.#drawer.drawFrame(this.#state());
+      return;
+    }
+
     const before = this.#pacman;
     const ghostMoves = this.#ghostAI
       ? this.#ghosts.map((ghost) => this.#ghostAI!.nextMove(ghost))
@@ -135,7 +180,31 @@ export class GameEngine {
       this.#ghosts = [...ghostMoves];
     }
 
+    // Evaluate game-over AFTER pellet collection and collision handling.
+    if (this.#isGameOverNow()) {
+      this.#gameOver = true;
+      this.#maybeDispatchHandoff();
+    }
+
     this.#drawer.drawFrame(this.#state());
+  }
+
+  /** True when scoring says game over OR all pellets are cleared. */
+  #isGameOverNow(): boolean {
+    if (this.#scoring?.isGameOver?.()) return true;
+    return (
+      this.#maze.pelletsRemaining() === 0 &&
+      this.#maze.powerPelletsRemaining() === 0
+    );
+  }
+
+  /** Sends the final score + play time to the HandoffTarget exactly once. */
+  #maybeDispatchHandoff(): void {
+    if (this.#handoffSent || this.#handoff === null) return;
+    this.#handoffSent = true;
+    const score = this.#scoring?.finalScore?.() ?? this.#scoring?.currentScore() ?? 0;
+    const playTimeSeconds = Math.floor(this.#frames / 60);
+    this.#handoff.receiveFinalScore(score, playTimeSeconds);
   }
 
   /** Moves PacMan by the queued intent, else by his current direction. */
@@ -182,7 +251,7 @@ export class GameEngine {
     }
   }
 
-  /** The GameState for the current position, including the score. */
+  /** The GameState for the current position, including game-over data. */
   #state(): GameState {
     return {
       maze: this.#maze,
@@ -190,6 +259,10 @@ export class GameEngine {
       score: this.#scoring?.currentScore() ?? 0,
       ghosts: [...this.#ghosts],
       lives: this.#scoring?.livesRemaining?.(),
+      isGameOver: this.#gameOver,
+      finalScore: this.#gameOver
+        ? (this.#scoring?.finalScore?.() ?? this.#scoring?.currentScore() ?? 0)
+        : undefined,
     };
   }
 

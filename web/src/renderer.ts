@@ -10,6 +10,10 @@ export interface GameState {
   readonly ghosts?: readonly Tile[];
   /** Lives left, drawn as text when present (GAMEPLAY-FE-003.4). */
   readonly lives?: number;
+  /** True after the game ends; triggers game-over overlay (GAMEPLAY-FE-005.3). */
+  readonly isGameOver?: boolean;
+  /** Frozen final score shown in the game-over overlay (GAMEPLAY-FE-005.3). */
+  readonly finalScore?: number;
 }
 
 /** The slice of the Canvas 2D context the Renderer uses (mockable). */
