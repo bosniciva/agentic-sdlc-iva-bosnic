@@ -43,7 +43,7 @@ Going to 3 Core (30%) is justified because GAMEPLAY-STORY-002 is a direct struct
 
 ### Architecture references per story
 
-| Story ID | `architecture/` file + exact heading or ID |
+| Story ID | `docs/architecture/` file + exact heading or ID |
 |----------|---------------------------------------------|
 | GAMEPLAY-STORY-001 | `01` §"Key Requirements"; `05` §"Component View - Game Client", §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation"; ADR-002; Q1 |
 | GAMEPLAY-STORY-002 | `01` §"Key Requirements"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation"; ADR-002; Q1, Q2 |

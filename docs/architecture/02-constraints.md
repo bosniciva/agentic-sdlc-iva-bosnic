@@ -31,7 +31,7 @@ constraints. They are fixed for this system because that ADR is accepted.
 
 ## Conventions
 
-- **arc42** fixes the chapter structure and file names in `architecture/`.
+- **arc42** fixes the chapter structure and file names in `docs/architecture/`.
 - **C4 diagrams with PlantUML** fix the diagram notation; C4-PlantUML includes
   are used per level and SVGs are generated from `.puml` by the pre-commit
   hook, never written by hand.

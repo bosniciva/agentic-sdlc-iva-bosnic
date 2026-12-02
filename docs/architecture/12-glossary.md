@@ -20,7 +20,7 @@
 | Term | Definition |
 |------|------------|
 | ADR | Architecture Decision Record, a numbered note that captures a hard-to-reverse decision with Status, Context, Decision, Rationale, and Consequences. |
-| arc42 | The template that fixes the twelve chapter files in `architecture/`. |
+| arc42 | The template that fixes the twelve chapter files in `docs/architecture/`. |
 | C4 | The model used for context, container, component, and deployment diagrams in this documentation. |
 | Container | A runnable building block packaged with its dependencies, here the Docker Compose services `api` and `web`. |
 | Component | A building block inside a container, such as Game Engine or Score Endpoint. |
