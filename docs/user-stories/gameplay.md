@@ -884,14 +884,14 @@ SO THAT ghosts chase the player within the maze rules and the logic is unit-test
 **Scenario ID**: GAMEPLAY-FE-003.1-S3
 
 **GIVEN**
-* Ghost G is on tile `(5, 5)` and PacMan is on tile `(4, 4)`, so the up neighbour `(4, 5)` and the left neighbour `(5, 4)` both have Manhattan distance 1 to PacMan
+* Ghost G is on tile `(5, 6)` and PacMan is on tile `(4, 5)`, so the up neighbour `(4, 6)` and the left neighbour `(5, 5)` both have Manhattan distance 1 to PacMan
 
 **WHEN**
 * `GhostAI.nextMove(G)` is called once
 
 **THEN**
-* The returned tile is `(4, 5)` (tie-break order up before left)
-* `Maze.isWalkable((4, 5))` is `true`
+* The returned tile is `(4, 6)` (tie-break order up before left)
+* `Maze.isWalkable((4, 6))` is `true`
 
 #### SCENARIO 4: Ghost moves at most one tile per frame (Q2)
 
