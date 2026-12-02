@@ -88,3 +88,36 @@ def test_leaderboard_be_004_1_s3_given_negative_score_when_posted_then_422(
     rows = conn.execute("SELECT * FROM scores").fetchall()
     conn.close()
     assert len(rows) == 0  # nosec B101
+
+
+def test_leaderboard_be_004_1_s4_play_time_30_accepted_29_rejected(
+    fresh_client, make_token
+):
+    # GIVEN — two payloads: play_time_seconds=30 (accepted) and 29 (rejected)
+    client, db_path = fresh_client
+    token = make_token()
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN — 30 seconds (at the minimum)
+    response_ok = client.post(
+        "/scores", json={"score": 500, "play_time_seconds": 30}, headers=headers
+    )
+
+    # THEN — accepted, one row
+    assert response_ok.status_code == 201  # nosec B101
+    conn = sqlite3.connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0] == 1  # nosec B101
+    conn.close()
+
+    # WHEN — 29 seconds (below the minimum)
+    response_bad = client.post(
+        "/scores", json={"score": 500, "play_time_seconds": 29}, headers=headers
+    )
+
+    # THEN — 422, detail references play_time_seconds, still only 1 row
+    assert response_bad.status_code == 422  # nosec B101
+    detail = response_bad.json()["detail"]
+    assert "play_time_seconds" in detail.lower()  # nosec B101
+    conn = sqlite3.connect(db_path)
+    assert conn.execute("SELECT COUNT(*) FROM scores").fetchone()[0] == 1  # nosec B101
+    conn.close()
