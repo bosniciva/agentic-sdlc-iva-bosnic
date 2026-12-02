@@ -23,6 +23,12 @@ export class APIClient {
   #idToken: string | null = null;
   #signInProvider: SignInProvider;
   #fetch: FetchLike;
+  /**
+   * Holds the final score and play time received from the engine at game
+   * over (GAMEPLAY-STORY-005 Decisions rule 3).  Stored in memory only;
+   * the actual POST is GAMEPLAY-STORY-006.
+   */
+  #pendingScore: { score: number; playTimeSeconds: number } | null = null;
 
   constructor(signInProvider: SignInProvider, fetchImpl?: FetchLike) {
     this.#signInProvider = signInProvider;
@@ -37,6 +43,21 @@ export class APIClient {
   /** True when a sign-in token is held for the current session. */
   isSignedIn(): boolean {
     return this.#idToken !== null;
+  }
+
+  /**
+   * Receives the final score and play time from the Game Engine at game
+   * over (HandoffTarget interface, GAMEPLAY-STORY-005 Decisions rule 3).
+   * Stores them in memory for a later POST; makes 0 network calls.
+   * The actual submission is GAMEPLAY-STORY-006.
+   */
+  receiveFinalScore(score: number, playTimeSeconds: number): void {
+    this.#pendingScore = { score, playTimeSeconds };
+  }
+
+  /** The pending final score, or null if not yet received. */
+  pendingScore(): { score: number; playTimeSeconds: number } | null {
+    return this.#pendingScore;
   }
 
   /**

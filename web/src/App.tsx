@@ -5,8 +5,12 @@ import { Renderer } from "./renderer";
 import { GameEngine } from "./game-engine";
 import { Scoring } from "./scoring";
 import { GhostAI } from "./ghost-ai";
+import { APIClient } from "./api-client";
 
 const TILE_SIZE = 16;
+
+/** Minimal no-op sign-in provider used until GAMEPLAY-STORY-006 wires sign-in. */
+const noopSignIn = { signIn: () => Promise.resolve("") };
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -28,12 +32,19 @@ export function App() {
     const input = new InputHandler(window);
     const scoring = new Scoring();
     const renderer = new Renderer();
+    const apiClient = new APIClient(noopSignIn);
+
     // the Ghost AI chases PacMan, so it reads his tile from the engine
     let engine: GameEngine;
     const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
-    engine = new GameEngine(maze, input, {
-      drawFrame: (state) => renderer.drawFrame(state, context),
-    }, scoring, ghostAI);
+    engine = new GameEngine(
+      maze,
+      input,
+      { drawFrame: (state) => renderer.drawFrame(state, context) },
+      scoring,
+      ghostAI,
+      apiClient,
+    );
 
     // 60 FPS render loop; the engine advances one tile-based step per
     // STEP_INTERVAL_MS (GAMEPLAY-FE-001.1-S4) and keeps PacMan's current
