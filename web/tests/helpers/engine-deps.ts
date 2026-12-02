@@ -1,8 +1,8 @@
 import type { Intent } from "../../src/input-handler";
 import type { GameState } from "../../src/renderer";
 
-/** An IntentSource fake pinned to one intent. */
-export function fakeInput(intent: Intent) {
+/** An IntentSource fake pinned to one intent (or null = no intent). */
+export function fakeInput(intent: Intent | null) {
   return { currentIntent: (): Intent | null => intent };
 }
 
