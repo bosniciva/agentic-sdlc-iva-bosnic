@@ -13,6 +13,12 @@ export interface FrameDrawer {
   drawFrame(state: GameState, context?: unknown): void;
 }
 
+/** Pellet-event seam the Scoring component implements (GAMEPLAY-FE-002.1). */
+export interface PelletEvents {
+  onPelletCollected(): void;
+  onPowerPelletCollected(): void;
+}
+
 const DELTAS: Readonly<Record<Intent, Tile>> = {
   up: { row: -1, col: 0 },
   left: { row: 0, col: -1 },
@@ -39,11 +45,19 @@ export class GameEngine {
   #currentDir: Intent | null = null;
   /** Accumulated time in ms since the last step (GAMEPLAY-FE-001.1-S4). */
   #accumulator = 0;
+  /** Notified of pellet pickups (GAMEPLAY-FE-002.2-S3). */
+  #pelletEvents: PelletEvents | null;
 
-  constructor(maze: Maze, input: IntentSource, drawer: FrameDrawer) {
+  constructor(
+    maze: Maze,
+    input: IntentSource,
+    drawer: FrameDrawer,
+    pelletEvents?: PelletEvents,
+  ) {
     this.#maze = maze;
     this.#input = input;
     this.#drawer = drawer;
+    this.#pelletEvents = pelletEvents ?? null;
     this.#pacman = maze.pacmanStart();
   }
 
@@ -75,6 +89,7 @@ export class GameEngine {
       if (this.#maze.isWalkable(target)) {
         this.#pacman = target;
         this.#currentDir = intent;
+        this.#collectAt(target);
         this.#drawer.drawFrame({ maze: this.#maze, pacman: this.#pacman });
         return;
       }
@@ -85,10 +100,23 @@ export class GameEngine {
       const target = this.#step(this.#pacman, this.#currentDir);
       if (this.#maze.isWalkable(target)) {
         this.#pacman = target;
+        this.#collectAt(target);
       }
     }
 
     this.#drawer.drawFrame({ maze: this.#maze, pacman: this.#pacman });
+  }
+
+  /** Collects any pellet on PacMan's new tile and notifies the seam. */
+  #collectAt(tile: Tile): void {
+    if (this.#maze.hasPellet(tile)) {
+      this.#maze.collectPellet(tile);
+      this.#pelletEvents?.onPelletCollected();
+    }
+    if (this.#maze.hasPowerPellet(tile)) {
+      this.#maze.collectPowerPellet(tile);
+      this.#pelletEvents?.onPowerPelletCollected();
+    }
   }
 
   #step(from: Tile, dir: Intent): Tile {

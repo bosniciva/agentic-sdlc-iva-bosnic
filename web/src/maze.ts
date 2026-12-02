@@ -16,12 +16,18 @@ export class Maze {
   /** Tiles still holding a standard pellet (GAMEPLAY-FE-002.2). */
   readonly #pellets: Set<string>;
 
+  /** Tiles still holding a power pellet (GAMEPLAY-FE-004.1, engine needs it). */
+  readonly #powerPellets: Set<string>;
+
   constructor() {
     this.#pellets = new Set<string>();
+    this.#powerPellets = new Set<string>();
     MAZE_LAYOUT.forEach((row, rowIndex) => {
       [...row].forEach((char, colIndex) => {
         if (char === ".") {
           this.#pellets.add(key({ row: rowIndex, col: colIndex }));
+        } else if (char === "o") {
+          this.#powerPellets.add(key({ row: rowIndex, col: colIndex }));
         }
       });
     });
@@ -45,6 +51,29 @@ export class Maze {
   /** All tiles still holding a standard pellet, for rendering. */
   pelletTiles(): Tile[] {
     return [...this.#pellets].map((k) => {
+      const [row, col] = k.split(",").map(Number);
+      return { row, col };
+    });
+  }
+
+  /** True while the tile still holds a power pellet. */
+  hasPowerPellet(tile: Tile): boolean {
+    return this.#powerPellets.has(key(tile));
+  }
+
+  /** Removes the power pellet from the tile; collecting twice is a no-op. */
+  collectPowerPellet(tile: Tile): void {
+    this.#powerPellets.delete(key(tile));
+  }
+
+  /** Power pellets still present in the maze. */
+  powerPelletsRemaining(): number {
+    return this.#powerPellets.size;
+  }
+
+  /** All tiles still holding a power pellet, for rendering. */
+  powerPelletTiles(): Tile[] {
+    return [...this.#powerPellets].map((k) => {
       const [row, col] = k.split(",").map(Number);
       return { row, col };
     });
