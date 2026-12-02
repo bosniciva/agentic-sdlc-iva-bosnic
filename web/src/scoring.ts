@@ -42,7 +42,7 @@ export class Scoring implements PelletEvents {
 
   /** A ghost caught PacMan: one life is lost (GAMEPLAY-FE-003.3-S1). */
   onCollision(): void {
-    this.#lives -= 1;
+    this.#lives = Math.max(0, this.#lives - 1);
   }
 
   /** True once the last life is lost (GAMEPLAY-FE-003.3-S2). */
