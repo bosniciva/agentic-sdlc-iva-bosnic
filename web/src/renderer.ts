@@ -4,6 +4,8 @@ import type { Maze, Tile } from "./maze";
 export interface GameState {
   readonly maze: Maze;
   readonly pacman: Tile;
+  /** Current score, drawn as text when present (GAMEPLAY-FE-002.3-S1). */
+  readonly score?: number;
 }
 
 /** The slice of the Canvas 2D context the Renderer uses (mockable). */
@@ -62,5 +64,12 @@ export class Renderer {
     );
     context.fillStyle = PACMAN_COLOR;
     context.fill();
+
+    // Score text over the top row of the canvas — the maze geometry
+    // is unchanged (GAMEPLAY-FE-002.3-S1)
+    if (state.score !== undefined) {
+      context.fillStyle = "#ffffff";
+      context.fillText(`Score ${state.score}`, 8, 13);
+    }
   }
 }
