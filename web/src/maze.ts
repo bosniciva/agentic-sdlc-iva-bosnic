@@ -13,16 +13,20 @@ function key(tile: Tile): string {
 }
 
 export class Maze {
+  /** The grid this maze is built from; the fixed layout unless a test passes one. */
+  readonly #layout: readonly string[];
+
   /** Tiles still holding a standard pellet (GAMEPLAY-FE-002.2). */
   readonly #pellets: Set<string>;
 
   /** Tiles still holding a power pellet (GAMEPLAY-FE-004.1, engine needs it). */
   readonly #powerPellets: Set<string>;
 
-  constructor() {
+  constructor(layout: readonly string[] = MAZE_LAYOUT) {
+    this.#layout = layout;
     this.#pellets = new Set<string>();
     this.#powerPellets = new Set<string>();
-    MAZE_LAYOUT.forEach((row, rowIndex) => {
+    this.#layout.forEach((row, rowIndex) => {
       [...row].forEach((char, colIndex) => {
         if (char === ".") {
           this.#pellets.add(key({ row: rowIndex, col: colIndex }));
@@ -80,17 +84,17 @@ export class Maze {
   }
   /** Number of rows in the fixed layout. */
   height(): number {
-    return MAZE_LAYOUT.length;
+    return this.#layout.length;
   }
 
   /** Number of columns in the fixed layout. */
   width(): number {
-    return MAZE_LAYOUT[0].length;
+    return this.#layout[0].length;
   }
 
   /** The character of the fixed layout at a tile ('#' wall, '.' pellet...). */
   charAt(tile: Tile): string {
-    const row = MAZE_LAYOUT[tile.row];
+    const row = this.#layout[tile.row];
     if (row === undefined) {
       return "#";
     }
@@ -99,7 +103,7 @@ export class Maze {
 
   /** True when PacMan or a ghost may stand on the tile. */
   isWalkable(tile: Tile): boolean {
-    const row = MAZE_LAYOUT[tile.row];
+    const row = this.#layout[tile.row];
     if (row === undefined) {
       return false;
     }
@@ -129,7 +133,7 @@ export class Maze {
 
   private findAll(char: string): Tile[] {
     const tiles: Tile[] = [];
-    MAZE_LAYOUT.forEach((row, rowIndex) => {
+    this.#layout.forEach((row, rowIndex) => {
       [...row].forEach((c, colIndex) => {
         if (c === char) {
           tiles.push({ row: rowIndex, col: colIndex });
