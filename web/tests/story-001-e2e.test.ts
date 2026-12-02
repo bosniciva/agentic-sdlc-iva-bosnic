@@ -1,29 +1,13 @@
-import { describe, expect, test, vi } from "vitest";
-import { Maze, type Tile } from "../src/maze";
-import { InputHandler } from "../src/input-handler";
-import { GameEngine } from "../src/game-engine";
-import { Renderer } from "../src/renderer";
-import { fakeTarget } from "./helpers/fake-target";
+import { describe, expect, test } from "vitest";
+import type { Tile } from "../src/maze";
+import { startGame } from "./helpers/wired-game";
 
 describe("GAMEPLAY-STORY-001-S1: PacMan moves in a valid direction", () => {
   test("given a running game with an open tile right when ArrowRight is pressed and a frame processed then pacman advances one tile and the canvas is drawn with no network calls", () => {
     // GIVEN
-    // a game in progress: real InputHandler (on a fake key target),
-    // real GameEngine, real Renderer on a fake canvas context
-    const target = fakeTarget();
-    const input = new InputHandler(target);
-    const maze = new Maze();
-    const context = {
-      fillStyle: "",
-      fillRect: vi.fn(),
-      fillText: vi.fn(),
-    };
-    const renderer = new Renderer();
-    const engine = new GameEngine(maze, input, {
-      drawFrame: (state) => renderer.drawFrame(state, context),
-    });
-    const fetchRecorder = vi.fn();
-    globalThis.fetch = fetchRecorder as unknown as typeof fetch;
+    // a game in progress: real InputHandler, GameEngine and Renderer,
+    // wired on fake browser APIs (no browser, no network)
+    const { target, context, engine, fetchRecorder } = startGame();
 
     // WHEN
     target.dispatch("keydown", "ArrowRight");
