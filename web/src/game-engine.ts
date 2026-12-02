@@ -22,6 +22,19 @@ export interface PelletEvents {
 /** What the engine reads from the Scoring component for rendering. */
 export interface ScoringSource extends PelletEvents {
   currentScore(): number;
+  /** A ghost caught PacMan (GAMEPLAY-FE-003.2); Scoring costs a life. */
+  onCollision?(): void;
+  /** Lives left, drawn by the Renderer (GAMEPLAY-FE-003.4). */
+  livesRemaining?(): number;
+}
+
+/** What the engine asks the Ghost AI each frame (GAMEPLAY-FE-003.1). */
+export interface GhostSource {
+  nextMove(ghost: Tile): Tile;
+}
+
+function sameTile(a: Tile, b: Tile): boolean {
+  return a.row === b.row && a.col === b.col;
 }
 
 const DELTAS: Readonly<Record<Intent, Tile>> = {
@@ -52,23 +65,35 @@ export class GameEngine {
   #accumulator = 0;
   /** Notified of pellet pickups and read for the score (GAMEPLAY-FE-002.1). */
   #scoring: ScoringSource | null;
+  /** Moves the ghosts each frame; null disables ghosts (GAMEPLAY-FE-003.2). */
+  #ghostAI: GhostSource | null;
+  /** Current ghost tiles; empty when no Ghost AI is wired. */
+  #ghosts: Tile[];
 
   constructor(
     maze: Maze,
     input: IntentSource,
     drawer: FrameDrawer,
     scoring?: ScoringSource,
+    ghostAI?: GhostSource,
   ) {
     this.#maze = maze;
     this.#input = input;
     this.#drawer = drawer;
     this.#scoring = scoring ?? null;
+    this.#ghostAI = ghostAI ?? null;
     this.#pacman = maze.pacmanStart();
+    this.#ghosts = this.#ghostAI ? maze.ghostStarts() : [];
   }
 
   /** PacMan's current tile position. */
   pacmanTile(): Tile {
     return this.#pacman;
+  }
+
+  /** The current tiles of the four ghosts (empty without a Ghost AI). */
+  ghostTiles(): Tile[] {
+    return [...this.#ghosts];
   }
 
   /**
@@ -84,8 +109,37 @@ export class GameEngine {
     }
   }
 
-  /** Processes exactly one frame. */
+  /**
+   * Processes exactly one frame. Ghosts choose their move from PacMan's
+   * position before he moves; then PacMan moves; then a collision (shared
+   * tile, or a same-frame swap) costs a life and resets every character to
+   * its start tile (GAP-002, rules 3 and 4).
+   */
   tick(): void {
+    const before = this.#pacman;
+    const ghostMoves = this.#ghostAI
+      ? this.#ghosts.map((ghost) => this.#ghostAI!.nextMove(ghost))
+      : this.#ghosts;
+
+    this.#movePacman();
+
+    const collided = ghostMoves.some(
+      (next, i) =>
+        sameTile(next, this.#pacman) ||
+        (sameTile(next, before) && sameTile(this.#pacman, this.#ghosts[i])),
+    );
+    if (collided) {
+      this.#scoring?.onCollision?.();
+      this.#resetPositions();
+    } else {
+      this.#ghosts = [...ghostMoves];
+    }
+
+    this.#drawer.drawFrame(this.#state());
+  }
+
+  /** Moves PacMan by the queued intent, else by his current direction. */
+  #movePacman(): void {
     const intent = this.#input.currentIntent();
 
     // Try the queued intent first
@@ -95,7 +149,6 @@ export class GameEngine {
         this.#pacman = target;
         this.#currentDir = intent;
         this.#collectAt(target);
-        this.#drawer.drawFrame(this.#state());
         return;
       }
     }
@@ -108,8 +161,13 @@ export class GameEngine {
         this.#collectAt(target);
       }
     }
+  }
 
-    this.#drawer.drawFrame(this.#state());
+  /** PacMan and every ghost go back to their start tiles. */
+  #resetPositions(): void {
+    this.#pacman = this.#maze.pacmanStart();
+    this.#currentDir = null;
+    this.#ghosts = this.#ghostAI ? this.#maze.ghostStarts() : [];
   }
 
   /** Collects any pellet on PacMan's new tile and notifies the seam. */
@@ -130,6 +188,8 @@ export class GameEngine {
       maze: this.#maze,
       pacman: this.#pacman,
       score: this.#scoring?.currentScore() ?? 0,
+      ghosts: [...this.#ghosts],
+      lives: this.#scoring?.livesRemaining?.(),
     };
   }
 

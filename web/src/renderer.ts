@@ -6,6 +6,10 @@ export interface GameState {
   readonly pacman: Tile;
   /** Current score, drawn as text when present (GAMEPLAY-FE-002.3-S1). */
   readonly score?: number;
+  /** Ghost tiles, drawn when present (GAMEPLAY-FE-003.4). */
+  readonly ghosts?: readonly Tile[];
+  /** Lives left, drawn as text when present (GAMEPLAY-FE-003.4). */
+  readonly lives?: number;
 }
 
 /** The slice of the Canvas 2D context the Renderer uses (mockable). */
