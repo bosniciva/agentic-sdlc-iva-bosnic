@@ -35,6 +35,8 @@ const WALL_COLOR = "#1e2a78";
 const PACMAN_COLOR = "#ffd800";
 const VOID_COLOR = "#000000";
 const PELLET_COLOR = "#ffb8ae";
+/** One colour per ghost, in start-tile order (GAMEPLAY-FE-003.4-S1). */
+const GHOST_COLORS = ["#ff0000", "#ffb8ff", "#00ffff", "#ffb852"];
 
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
@@ -96,6 +98,17 @@ export class Renderer {
       );
       context.fill();
     }
+
+    // Ghosts — a tile-sized square on each ghost's tile (GAMEPLAY-FE-003.4-S1)
+    (state.ghosts ?? []).forEach((ghost, index) => {
+      context.fillStyle = GHOST_COLORS[index % GHOST_COLORS.length];
+      context.fillRect(
+        ghost.col * TILE_SIZE,
+        ghost.row * TILE_SIZE,
+        TILE_SIZE,
+        TILE_SIZE,
+      );
+    });
 
     // Score text over the top row of the canvas — the maze geometry
     // is unchanged (GAMEPLAY-FE-002.3-S1)
