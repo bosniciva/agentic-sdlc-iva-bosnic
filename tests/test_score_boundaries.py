@@ -1,7 +1,7 @@
 """Score validation boundary tests (LEADERBOARD-BE-004.1).
 
 Closes GAP-001: replaces the 100_000 placeholder with MAX_SCORE = 5800.
-Derivation: 240 pellets × 10 + 4 power pellets × 50 + 4 windows × 4 ghosts × 200
+Derivation: 240 pellets x 10 + 4 power pellets x 50 + 4 windows x 4 ghosts x 200
            = 2400 + 200 + 3200 = 5800.
 """
 
@@ -38,3 +38,28 @@ def test_leaderboard_be_004_1_s1_given_score_at_max_when_validated_then_passes(
     conn.close()
     assert len(rows) == 1  # nosec B101
     assert rows[0][0] == MAX_SCORE  # nosec B101
+
+
+def test_leaderboard_be_004_1_s2_given_score_above_max_when_posted_then_422(
+    fresh_client, make_token
+):
+    # GIVEN — score is one above the ceiling (5801)
+    client, db_path = fresh_client
+    token = make_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"score": MAX_SCORE + 1, "play_time_seconds": 600}
+
+    # WHEN
+    response = client.post("/scores", json=payload, headers=headers)
+
+    # THEN — 422 with detail referencing score as plausibility rejection
+    assert response.status_code == 422  # nosec B101
+    detail = response.json()["detail"]
+    assert "score" in detail.lower()  # nosec B101
+    assert str(MAX_SCORE) in detail  # nosec B101 — bound is named in the message
+
+    # THEN — 0 rows written
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT * FROM scores").fetchall()
+    conn.close()
+    assert len(rows) == 0  # nosec B101
