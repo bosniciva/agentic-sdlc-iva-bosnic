@@ -1904,3 +1904,539 @@ GAMEPLAY-STORY-006   (end-to-end: submit at http://localhost:8080, see
                       the 900-score confirmation, leaderboard control,
                       no double submission, generic failure on api stop)
 ```
+
+---
+
+# GAMEPLAY-STORY-007: Ghost behaviour — BFS pathing, personalities, release and frightened movement
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("avoid or eat ghosts"), 7 ("Game logic (maze, ghosts, collisions) is testable on its own"); §"Out of Scope" ("One fixed maze and four ghosts only")
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI ("Determines ghost movement and behaviour"), Game Engine ("Advances game state each frame and coordinates the other game components"), Renderer ("Draws the current game state to the HTML5 Canvas"); §"Bounded Contexts" — Gameplay model ("ghost")
+- `06-runtime-view.md` §"Play a game and submit the score" ("the engine reads the Maze, updates Ghost AI and Scoring, and draws through the Renderer, all without a network call")
+- `08-cross-cutting-concepts.md` §"Testing Approach" ("Game logic is covered by Vitest unit tests for the Game Engine, Maze, Ghost AI, and Scoring, with no canvas or browser")
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop, state updates, collision detection, and Canvas rendering in the client")
+- `10-quality-requirements.md` Q1 (60 FPS / 16.7 ms frame budget), Q2 (Vitest tests for Ghost AI run without canvas or browser)
+- `11-risks-and-technical-debts.md` R6 (frame-rate regression)
+- `12-glossary.md` §"Domain Terms" — Ghost ("One of four enemies whose movement is controlled by the Ghost AI component"), Maze ("The single fixed layout of walls and corridors that defines where PacMan and the ghosts can move")
+
+---
+
+## Decisions (architecture-silent values)
+
+The architecture states there are four ghosts and that Ghost AI "determines ghost movement and behaviour", but fixes no pathing algorithm, personality targets, release schedule, reversal rule, frightened movement rule, or same-tile tie-break. The following decisions close that gap and supersede the Manhattan-distance movement decision from GAMEPLAY-STORY-003 (GAP-002, rule 2) and the flee-to-maximum-distance rule from GAMEPLAY-STORY-004 (Decisions rule 3), because those rules caused the bugs listed in the Open Questions below.
+
+1. **Pathfinding — BFS over walkable tiles.** Ghost AI computes the shortest path from a ghost's current tile to its target tile using BFS over tiles where `Maze.isWalkable()` is `true`. At each junction the ghost takes the first step of that path. If no path exists the ghost stays on its current tile. Manhattan distance is never used for movement decisions.
+
+2. **Ghost personalities and target tiles.** Ghosts are numbered 0–3. On each frame each ghost computes its target tile according to its personality:
+   - Ghost 0 (chaser): target = PacMan's current tile.
+   - Ghost 1 (ambusher): target = the tile 4 steps ahead of PacMan in PacMan's current direction. If that tile is a wall or out of bounds, the target is the nearest walkable tile along that direction; if no walkable tile exists in that direction within 4 steps, target falls back to PacMan's current tile.
+   - Ghost 2 (flanker): target = the tile 4 steps behind PacMan in PacMan's current direction (opposite of Ghost 1). Same fallback rule.
+   - Ghost 3 (patrol): if the BFS distance from Ghost 3's current tile to PacMan's tile is greater than 8 tiles, target = PacMan's tile; otherwise target = Ghost 3's assigned corner tile.
+   - Corner tiles (constants): `CORNER_GHOST3 = { row: 1, col: MAZE_COLS - 2 }` (top-right walkable corner). The exact row/column index depends on the fixed maze layout. **This constant must be verified against the real layout before implementation** (OQ-007-001).
+
+3. **Release from the ghost box.** Each ghost i leaves the box after `GHOST_RELEASE_FRAMES[i]` frames from game start: `[0, 30, 60, 90]`. Before release a ghost stays on its start tile inside the box. At release Ghost AI computes a BFS path from the ghost's start tile to the first walkable corridor tile outside the box (the box exit tile, a constant `BOX_EXIT_TILE`). The ghost follows this path one step per frame until it reaches `BOX_EXIT_TILE`, after which normal personality targeting applies. **`BOX_EXIT_TILE` must be confirmed from the fixed maze layout before implementation** (OQ-007-001).
+
+4. **Eaten-ghost return and re-release.** When a ghost is eaten (GAMEPLAY-STORY-004) it returns to its start tile by following the BFS shortest path from wherever it was eaten (one step per frame, same speed as normal movement, `vulnerable` state cleared immediately on eating). Box tiles are treated as walkable during this return path only (OQ-007-004). Once back on its start tile the same `GHOST_RELEASE_FRAMES[i]` delay restarts; the ghost waits that many frames before exiting the box again.
+
+5. **No reversing.** A ghost never moves back to the tile it came from (its previous tile) in the same step, unless that is the only walkable neighbour reachable by BFS, or the mode just changed to or from vulnerable (the frame the power pellet is collected, and the frame the vulnerability window expires). On those two transition frames the no-reverse rule is lifted for that frame only.
+
+6. **Frightened movement.** When a ghost is vulnerable, at a junction (a tile with two or more walkable neighbours excluding the previous tile) the ghost picks a walkable direction uniformly at random, excluding reverse, using an injectable seeded RNG (`GhostAI` accepts an `rng: () => number` parameter, defaulting to `Math.random`). Vulnerable ghosts advance one step every 2 frames (half speed); on odd frames they stay on their current tile.
+
+7. **Vulnerability end.** At frame `powerPelletFrame + 360` (the first frame after the 360-frame window closes) every ghost that has not been eaten transitions from `vulnerable = true` to `vulnerable = false` in the same Game Engine tick, and the Renderer draws them in `GHOST_COLOR = "#ff2121"` from that frame onward. This transition is enforced through GameEngine → GameState → Renderer, not only inside GhostAI.
+
+8. **Same-tile collision tie-break.** If two ghosts would arrive at the same tile in the same frame, the lower-index ghost takes the computed step and the higher-index ghost stays on its previous tile (it retries its BFS next frame). This prevents any two ghosts from ever occupying the same tile at the end of a frame.
+
+9. **Ghost 2 stationary fallback.** If PacMan has not moved since game start (direction is undefined), Ghost 2 targets PacMan's current tile (same as Ghost 0). (OQ-007-003 resolved to this default.)
+
+10. **Re-release during active vulnerability window.** A ghost released from the box during an active vulnerability window starts with `vulnerable = true`. (OQ-007-005 resolved to yes.)
+
+---
+
+## Open Questions
+
+**OQ-007-001 — Corner tile and box exit tile coordinates.**
+Decisions 2 and 3 name `CORNER_GHOST3` and `BOX_EXIT_TILE` as constants derived from the fixed maze layout. The exact coordinates are not in the architecture. They must be read from the layout array and recorded as named constants in the codebase before GAMEPLAY-FE-007.1 is implemented.
+
+**OQ-007-002 — BFS tie-break direction when multiple first steps are equidistant.**
+When two or more first steps yield equally short BFS paths, the tie-break is the fixed order up, left, down, right (matching GAMEPLAY-STORY-003 GAP-002, rule 2). Confirm before coding if a different order is preferred.
+
+**OQ-007-003 — Ghost 2 (flanker) "behind" direction when PacMan is stationary.**
+Resolved by Decision 9: Ghost 2 falls back to PacMan's current tile. No further action needed unless overridden.
+
+**OQ-007-004 — Eaten-ghost return path through box interior.**
+Resolved by Decision 4: box tiles are treated as walkable for the return path only. Confirm whether the box interior tiles are represented as a distinct tile type (e.g. `BOX`) or as walls in the fixed layout, since the BFS implementation must check this.
+
+**OQ-007-005 — Ghost re-released during active vulnerability window.**
+Resolved by Decision 10: the ghost starts vulnerable. No further action needed unless overridden.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the four ghosts to navigate via shortest-path BFS, each follow a distinct target strategy, leave the ghost box on a staggered schedule, and during a power pellet move randomly at half speed — with the vulnerability colour restored to normal at exactly frame 360
+SO THAT the ghosts look and behave distinctly, never get stuck on walls, and the power-pellet window ends reliably, without any network round trips
+
+### SCENARIO 1: Ghosts spread out from start — four distinct positions after 31 frames
+
+**Scenario ID**: GAMEPLAY-STORY-007-S1
+
+**GIVEN**
+* A game is in progress from frame 0 (Vitest environment, no browser or canvas)
+* `GHOST_RELEASE_FRAMES = [0, 30, 60, 90]`
+* The maze is fully walkable around the box exit
+
+**WHEN**
+* The Game Engine processes 31 frames
+
+**THEN**
+* Ghost 0 and Ghost 1 are both outside the box and on different tiles
+* Ghost 2 and Ghost 3 are still on their respective start tiles inside the box
+* No two ghosts share the same tile at the end of frame 31
+
+### SCENARIO 2: Vulnerable ghosts return to `#ff2121` at exactly frame 360 (Q1, Q2)
+
+**Scenario ID**: GAMEPLAY-STORY-007-S2
+
+**GIVEN**
+* A power pellet was collected on frame 0 and no ghost has been eaten since
+* All four ghosts are outside the box and have `vulnerable = true`
+
+**WHEN**
+* The Game Engine processes frame 360 and then the Renderer draws that frame
+
+**THEN**
+* All four ghosts have `vulnerable = false` in the game state at the end of frame 360
+* The Renderer draws every ghost with fill colour `#ff2121` in that frame
+* No ghost is drawn with `#2121ff` across 10 further frames
+
+### SCENARIO 3: Ghost never gets stuck — BFS guarantees progress when a path exists
+
+**Scenario ID**: GAMEPLAY-STORY-007-S3
+
+**GIVEN**
+* Ghost 0 is on a corridor tile that has an open BFS path to PacMan's tile
+* The game runs for 10 consecutive frames
+
+**WHEN**
+* The Game Engine processes those 10 frames
+
+**THEN**
+* Ghost 0's BFS distance to PacMan decreases by at least 1 over those 10 frames
+* Ghost 0 never occupies a wall tile across those 10 frames
+
+### SCENARIO 4: Two ghosts never share a tile at frame end
+
+**Scenario ID**: GAMEPLAY-STORY-007-S4
+
+**GIVEN**
+* Ghost 0 and Ghost 1 both compute the same tile T as their BFS next step in the same frame
+
+**WHEN**
+* The Game Engine resolves that frame
+
+**THEN**
+* Ghost 0 (lower index) moves to tile T
+* Ghost 1 stays on its previous tile
+* No two ghosts share the same tile at the end of the frame
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — ghost state (position, previous tile, release frame counter, vulnerable flag) is in-memory game state inside the Game Client; it is not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Ghost AI BFS and release tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"); no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — Ghost AI, BFS pathing, release scheduling, and frightened movement run entirely in the Game Client browser. There is no server-side component in the Gameplay bounded context (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-007.1: Replace Ghost AI movement with BFS shortest-path targeting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI ("Determines ghost movement and behaviour")
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Ghost, Maze
+
+AS A developer
+I WANT `GhostAI.nextStep(ghost, gameState)` to compute the first step of a BFS shortest path from the ghost's current tile to its personality-driven target tile, never to a wall tile, and to return the ghost's current tile if no path exists
+SO THAT all four ghosts navigate correctly through the maze without getting stuck, satisfying Q2 and superseding the Manhattan-distance rule from GAMEPLAY-FE-003.1
+
+> Supersedes GAMEPLAY-FE-003.1 (Manhattan distance). Personality targets follow Decisions rule 2. BFS tie-break follows up, left, down, right (OQ-007-002).
+
+#### SCENARIO 1: Ghost 0 (chaser) moves one BFS step toward PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S1
+
+**GIVEN**
+* A `GhostAI` with a known corridor maze (Vitest, no browser or canvas)
+* Ghost 0 is at tile `(5, 1)` and PacMan is at tile `(5, 9)`
+* Row 5, columns 1–9 is fully walkable
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called once
+
+**THEN**
+* The returned tile is `(5, 2)` — the first BFS step toward `(5, 9)`
+* `Maze.isWalkable({row:5, col:2})` is `true`
+* No network call is made
+
+#### SCENARIO 2: Ghost stays put when no BFS path exists (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S2
+
+**GIVEN**
+* Ghost 0 is enclosed by wall tiles on all four neighbours
+* PacMan is on a reachable tile elsewhere in the maze
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called once
+
+**THEN**
+* The returned tile equals the ghost's current tile (no movement)
+* No exception is thrown
+
+#### SCENARIO 3: Ghost 1 (ambusher) targets 4 tiles ahead of PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S3
+
+**GIVEN**
+* PacMan is at `(5, 5)` moving right; tiles `(5, 6)`, `(5, 7)`, `(5, 8)`, `(5, 9)` are all walkable
+* Ghost 1 is at `(1, 1)`
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called
+
+**THEN**
+* The computed target tile is `(5, 9)` (4 steps ahead in the right direction)
+* The returned first step is the BFS first step from `(1, 1)` toward `(5, 9)`
+
+#### SCENARIO 4: Ghost 1 target falls back when 4 tiles ahead is a wall (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S4
+
+**GIVEN**
+* PacMan is at `(5, 5)` moving right; tile `(5, 6)` is a wall
+* Ghost 1 is at `(1, 1)`
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called
+
+**THEN**
+* The computed target tile is `(5, 5)` (fallback to PacMan's tile because no walkable tile exists 1–4 steps ahead)
+
+#### SCENARIO 5: Ghost 3 (patrol) switches target at BFS distance threshold 8 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S5
+
+**GIVEN**
+* Ghost 3 is at BFS distance 10 from PacMan (far away)
+
+**WHEN**
+* `GhostAI.nextStep(ghost3, gameState)` is called
+
+**THEN**
+* The computed target is PacMan's tile (distance > 8, chase mode)
+
+**GIVEN**
+* Ghost 3 is now at BFS distance 7 from PacMan (close)
+
+**WHEN**
+* `GhostAI.nextStep(ghost3, gameState)` is called again
+
+**THEN**
+* The computed target is `CORNER_GHOST3` (distance ≤ 8, corner mode)
+
+#### SCENARIO 6: BFS tie-break is up, left, down, right (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S6
+
+**GIVEN**
+* Ghost G is at `(5, 5)` and two equally short BFS paths exist: one going up first and one going left first
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is the up neighbour `(4, 5)` (up wins the tie-break before left)
+
+---
+
+### GAMEPLAY-FE-007.2: Implement ghost release scheduling and eaten-ghost return
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI, Game Engine
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+
+AS A developer
+I WANT `GhostAI` to hold each ghost in its start tile until its `GHOST_RELEASE_FRAMES[i]` frame, then guide it to `BOX_EXIT_TILE` via BFS before switching to personality targeting; and when a ghost is eaten, to guide it back to its start tile via BFS (treating box tiles as walkable) and restart the same delay
+SO THAT ghosts leave the box staggered and eaten ghosts return and re-release correctly, with no two ghosts on the same tile at any frame end
+
+#### SCENARIO 1: Ghost 0 leaves the box at frame 0 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S1
+
+**GIVEN**
+* A `GhostAI` initialised at frame 0 with `GHOST_RELEASE_FRAMES = [0, 30, 60, 90]` (Vitest, no browser)
+* Ghost 0 is on its start tile inside the box; `BOX_EXIT_TILE` is a known walkable corridor tile
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called on frame 0
+
+**THEN**
+* The returned tile is a step toward `BOX_EXIT_TILE`, not PacMan's tile
+* `Maze.isWalkable(returnedTile)` is `true`
+
+#### SCENARIO 2: Ghost 1 stays inside the box until frame 30 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S2
+
+**GIVEN**
+* Frame counter is at frame 29
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called on frame 29
+
+**THEN**
+* The returned tile equals ghost 1's current tile (stays put)
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called on frame 30
+
+**THEN**
+* The returned tile is a BFS step toward `BOX_EXIT_TILE`
+
+#### SCENARIO 3: Eaten ghost returns to start tile via BFS, clearing vulnerable immediately (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S3
+
+**GIVEN**
+* Ghost 0 was eaten at tile `(10, 10)` and is now in the return state
+* Its start tile is `(13, 13)` (example; actual coordinates per OQ-007-001)
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called once
+
+**THEN**
+* The returned tile is a BFS step from `(10, 10)` toward `(13, 13)`
+* `ghost0.vulnerable` is `false`
+
+#### SCENARIO 4: Eaten ghost restarts its release delay on reaching its start tile (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S4
+
+**GIVEN**
+* Ghost 0's BFS return path reaches the start tile on frame F
+* `GHOST_RELEASE_FRAMES[0] = 0`
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called on frame F
+
+**THEN**
+* The returned tile is a step toward `BOX_EXIT_TILE` (delay 0 for ghost 0, so it exits immediately)
+
+#### SCENARIO 5: Same-tile tie-break — lower-index ghost wins (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S5
+
+**GIVEN**
+* Ghost 0 and Ghost 1 both compute the same tile T as their BFS next step in frame F
+
+**WHEN**
+* `GhostAI.resolveConflicts([ghost0, ghost1], nextSteps)` is called
+
+**THEN**
+* Ghost 0 is assigned tile T
+* Ghost 1 is assigned its previous tile (stays put this frame)
+* No two ghosts share the same tile at the end of frame F
+
+---
+
+### GAMEPLAY-FE-007.3: Implement no-reverse and frightened-movement rules
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+
+AS A developer
+I WANT `GhostAI` to exclude the previous tile from BFS candidates (no-reverse), lift the exclusion on mode transitions, and during frightened mode pick a random walkable direction (excluding reverse) from an injectable seeded RNG, moving only on even frames
+SO THAT ghosts never oscillate, frightened movement is random but reproducible in tests, and the no-reverse rule is correctly suspended on mode transitions
+
+#### SCENARIO 1: Ghost does not reverse (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S1
+
+**GIVEN**
+* Ghost G moved from tile A to tile B in the previous frame
+* BFS from tile B would compute tile A as the first step
+* At least one other walkable neighbour of B exists (tile C)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is tile C (or another walkable non-reverse neighbour), not tile A
+* Tile A is excluded from consideration
+
+#### SCENARIO 2: Ghost may reverse when it is the only option (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S2
+
+**GIVEN**
+* Ghost G moved from tile A to tile B; tile B's only walkable neighbour is tile A (a dead end)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is tile A (reversal is the only walkable move)
+
+#### SCENARIO 3: No-reverse rule is lifted on the frame a power pellet is collected (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S3
+
+**GIVEN**
+* Ghost G moved from A to B in the previous frame
+* A power pellet is collected in the current frame (mode changes to vulnerable)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called on this transition frame
+
+**THEN**
+* Tile A is a valid candidate for the returned tile (no-reverse exclusion is lifted this frame)
+
+#### SCENARIO 4: Frightened ghost picks random direction from seeded RNG, excluding reverse (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S4
+
+**GIVEN**
+* Ghost G is at a junction with walkable neighbours N, E, S (W is the previous tile and is excluded)
+* `GhostAI` was constructed with a seeded RNG that returns a fixed sequence
+* Ghost G has `vulnerable = true`
+* The current frame number is even (frightened movement frame)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is one of N, E, or S — never the previous tile W
+* Calling the method again with the same RNG seed and identical state returns the same tile (deterministic from seed)
+
+#### SCENARIO 5: Frightened ghost does not move on odd frames (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S5
+
+**GIVEN**
+* Ghost G has `vulnerable = true` and is at tile B
+* The current frame number is odd (e.g., frame 101)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called on frame 101
+
+**THEN**
+* The returned tile equals tile B (no movement on odd frames during frightened mode)
+
+---
+
+### GAMEPLAY-FE-007.4: Enforce vulnerability-end transition through GameEngine → GameState → Renderer
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, Renderer
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002; ADR-001 §"Game loop and rendering"
+- `10-quality-requirements.md` Q1, Q2
+- `11-risks-and-technical-debts.md` R6
+
+AS A developer
+I WANT the Game Engine to set `ghost.vulnerable = false` for every non-eaten ghost at frame `powerPelletFrame + 360`, and the Renderer to draw those ghosts in `#ff2121` from that frame onward, with the state transition observable through `GameState` and not only inside `GhostAI`
+SO THAT the 360-frame window ends reliably across the full component chain and no ghost stays blue forever, satisfying Q1 and R6
+
+#### SCENARIO 1: Game Engine flips all ghosts to non-vulnerable at frame 360 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.4-S1
+
+**GIVEN**
+* A `GameEngine` with mocked `GhostAI` and mocked `Renderer` (Vitest, no browser or canvas)
+* A power pellet was collected on frame 0; frame counter is at 359
+* All four ghosts have `vulnerable = true` in `GameState`
+
+**WHEN**
+* `GameEngine.tick()` is called (frame 360)
+
+**THEN**
+* `GameState.ghosts` contains all four ghosts with `vulnerable = false`
+* `Renderer.drawFrame()` is called once with that updated `GameState`
+* No ghost in that `GameState` has `vulnerable = true`
+
+#### SCENARIO 2: Renderer uses `#ff2121` for every non-vulnerable ghost (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.4-S2
+
+**GIVEN**
+* A fake Canvas 2D context that records `fillStyle` values (Vitest, no browser)
+* A `GameState` where all four ghosts have `vulnerable = false`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* Every ghost drawing call uses `fillStyle = "#ff2121"`
+* No ghost drawing call uses `fillStyle = "#2121ff"`
+
+#### SCENARIO 3: Renderer uses `#2121ff` during the window, then `#ff2121` after (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.4-S3
+
+**GIVEN**
+* Frame 359: `GameState.ghosts` have `vulnerable = true`
+* Frame 360: `GameState.ghosts` have `vulnerable = false` (after Game Engine tick)
+
+**WHEN**
+* `Renderer.drawFrame()` is called with the frame-359 state, then with the frame-360 state
+
+**THEN**
+* In the frame-359 draw: every ghost drawing call uses `fillStyle = "#2121ff"`
+* In the frame-360 draw: every ghost drawing call uses `fillStyle = "#ff2121"`
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-007.1    (BFS targeting + personality targets — supersedes
+                      Manhattan-distance rule from GAMEPLAY-FE-003.1)
+       ↓
+GAMEPLAY-FE-007.2    (release scheduling + eaten-ghost return +
+                      same-tile conflict resolution)
+       ↓
+GAMEPLAY-FE-007.3    (no-reverse rule + mode-transition lift +
+                      frightened seeded-RNG movement + half-speed)
+       ↓
+GAMEPLAY-FE-007.4    (vulnerability-end transition enforced through
+                      GameEngine → GameState → Renderer)
+       ↓
+GAMEPLAY-STORY-007   (end-to-end: ghosts spread from box, never stack,
+                      never get stuck, blue window ends at exactly
+                      frame 360 in Renderer colour, 0 network calls)
+```

@@ -24,6 +24,7 @@
 | LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
 | LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
 | GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-007 | Ghost behaviour — BFS pathing, personalities, release and frightened movement | GAMEPLAY | Supporting | In review | [gameplay.md](./gameplay.md) |
 
 ---
 
@@ -55,6 +56,7 @@ Going to 3 Core (30%) is justified because GAMEPLAY-STORY-002 is a direct struct
 | LEADERBOARD-STORY-003 | `01` §"Key Requirements"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Authentication and Authorization", §"Error Handling"; ADR-003; Q5; R3 |
 | LEADERBOARD-STORY-004 | `01` §"Key Requirements"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation", §"Error Handling"; ADR-001 §"Consequences"; Q6; R1 |
 | GAMEPLAY-STORY-006 | `03` §"Business Context"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Error Handling"; Q5, Q6 |
+| GAMEPLAY-STORY-007 | `01` §"Key Requirements", §"Out of Scope"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Testing Approach"; ADR-002; Q1, Q2; R6 |
 
 ### Dependency chart
 
@@ -75,6 +77,12 @@ GAMEPLAY-STORY-001  [Core]
 GAMEPLAY-STORY-004  [Supporting]
   depends on: GAMEPLAY-STORY-002 (Scoring must exist),
               GAMEPLAY-STORY-003 (Ghost AI must exist)
+
+GAMEPLAY-STORY-007  [Supporting]
+  depends on: GAMEPLAY-STORY-003 (Ghost AI component must exist),
+              GAMEPLAY-STORY-004 (vulnerability window and eaten-ghost flow must exist)
+  supersedes: GAMEPLAY-FE-003.1 (Manhattan-distance rule replaced by BFS)
+              GAMEPLAY-STORY-004 Decisions rule 3 (flee-to-max-distance replaced by random frightened movement)
 ```
 
 Notes:
