@@ -8,7 +8,47 @@ export interface Tile {
 
 const WALL_CHARS = new Set(["#", "x"]);
 
+function key(tile: Tile): string {
+  return `${tile.row},${tile.col}`;
+}
+
 export class Maze {
+  /** Tiles still holding a standard pellet (GAMEPLAY-FE-002.2). */
+  readonly #pellets: Set<string>;
+
+  constructor() {
+    this.#pellets = new Set<string>();
+    MAZE_LAYOUT.forEach((row, rowIndex) => {
+      [...row].forEach((char, colIndex) => {
+        if (char === ".") {
+          this.#pellets.add(key({ row: rowIndex, col: colIndex }));
+        }
+      });
+    });
+  }
+
+  /** True while the tile still holds a standard pellet. */
+  hasPellet(tile: Tile): boolean {
+    return this.#pellets.has(key(tile));
+  }
+
+  /** Removes the pellet from the tile; collecting twice is a no-op. */
+  collectPellet(tile: Tile): void {
+    this.#pellets.delete(key(tile));
+  }
+
+  /** Standard pellets still present in the maze. */
+  pelletsRemaining(): number {
+    return this.#pellets.size;
+  }
+
+  /** All tiles still holding a standard pellet, for rendering. */
+  pelletTiles(): Tile[] {
+    return [...this.#pellets].map((k) => {
+      const [row, col] = k.split(",").map(Number);
+      return { row, col };
+    });
+  }
   /** Number of rows in the fixed layout. */
   height(): number {
     return MAZE_LAYOUT.length;
