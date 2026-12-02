@@ -9,6 +9,25 @@ export interface Tile {
 const WALL_CHARS = new Set(["#", "x"]);
 
 export class Maze {
+  /** Number of rows in the fixed layout. */
+  height(): number {
+    return MAZE_LAYOUT.length;
+  }
+
+  /** Number of columns in the fixed layout. */
+  width(): number {
+    return MAZE_LAYOUT[0].length;
+  }
+
+  /** The character of the fixed layout at a tile ('#' wall, '.' pellet...). */
+  charAt(tile: Tile): string {
+    const row = MAZE_LAYOUT[tile.row];
+    if (row === undefined) {
+      return "#";
+    }
+    return row[tile.col] ?? "#";
+  }
+
   /** True when PacMan or a ghost may stand on the tile. */
   isWalkable(tile: Tile): boolean {
     const row = MAZE_LAYOUT[tile.row];
