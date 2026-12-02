@@ -116,5 +116,11 @@ export class Renderer {
       context.fillStyle = "#ffffff";
       context.fillText(`Score ${state.score}`, 8, 13);
     }
+
+    // Remaining lives, top right (GAMEPLAY-FE-003.4-S2)
+    if (state.lives !== undefined) {
+      context.fillStyle = "#ffffff";
+      context.fillText(`Lives ${state.lives}`, maze.width() * TILE_SIZE - 64, 13);
+    }
   }
 }
