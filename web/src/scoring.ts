@@ -44,4 +44,9 @@ export class Scoring implements PelletEvents {
   onCollision(): void {
     this.#lives -= 1;
   }
+
+  /** True once the last life is lost (GAMEPLAY-FE-003.3-S2). */
+  isGameOver(): boolean {
+    return this.#lives === 0;
+  }
 }
