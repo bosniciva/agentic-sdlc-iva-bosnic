@@ -24,6 +24,8 @@ export interface ScoringSource extends PelletEvents {
   currentScore(): number;
   /** A ghost caught PacMan (GAMEPLAY-FE-003.2); Scoring costs a life. */
   onCollision?(): void;
+  /** A vulnerable ghost was eaten (GAMEPLAY-FE-004.3). */
+  onGhostEaten?(): void;
   /** Lives left, drawn by the Renderer (GAMEPLAY-FE-003.4). */
   livesRemaining?(): number;
   /** True when the last life was lost (GAMEPLAY-FE-005.1). */
@@ -44,14 +46,16 @@ export interface HandoffTarget {
 
 /** What the engine asks the Ghost AI each frame (GAMEPLAY-FE-003.1). */
 export interface GhostSource {
-  nextMove(ghost: Tile): Tile;
+  nextMove(ghost: Tile, ghostIndex?: number): Tile;
   /** Mark all ghosts as vulnerable (power pellet collected). */
   makeVulnerable?(ghosts: Tile | readonly Tile[]): void;
-  /** Clear vulnerability for one eaten ghost's current tile. */
-  clearVulnerable?(ghost: Tile): void;
+  /** Clear vulnerability for one ghost by its index. */
+  clearVulnerableByIndex?(index: number): void;
   /** Clear vulnerability for all ghosts (window expired). */
   endVulnerable?(): void;
-  /** True while this ghost tile is marked vulnerable. */
+  /** True while the ghost at this index is vulnerable. */
+  isVulnerableByIndex?(index: number): boolean;
+  /** True while the ghost at this tile is vulnerable (unit-test helper). */
   isVulnerable?(ghost: Tile): boolean;
 }
 
@@ -185,21 +189,38 @@ export class GameEngine {
 
     const before = this.#pacman;
     const ghostMoves = this.#ghostAI
-      ? this.#ghosts.map((ghost) => this.#ghostAI!.nextMove(ghost))
+      ? this.#ghosts.map((ghost, i) => this.#ghostAI!.nextMove(ghost, i))
       : this.#ghosts;
 
     this.#movePacman();
 
-    const collided = ghostMoves.some(
-      (next, i) =>
+    // Check each ghost for a collision (same tile or same-frame swap).
+    // Vulnerable ghost → eat (score +200, ghost to start, no life lost).
+    // Non-vulnerable ghost → life lost (GAMEPLAY-FE-004.3-S2 / STORY-004).
+    let lifeCollision = false;
+    const newGhostTiles = [...ghostMoves];
+    for (let i = 0; i < ghostMoves.length; i++) {
+      const next = ghostMoves[i];
+      const isCollision =
         sameTile(next, this.#pacman) ||
-        (sameTile(next, before) && sameTile(this.#pacman, this.#ghosts[i])),
-    );
-    if (collided) {
+        (sameTile(next, before) && sameTile(this.#pacman, this.#ghosts[i]));
+      if (!isCollision) continue;
+
+      if (this.#ghostAI?.isVulnerableByIndex?.(i)) {
+        // Eat: award points, return ghost to its start, clear vulnerability.
+        this.#scoring?.onGhostEaten?.();
+        this.#ghostAI?.clearVulnerableByIndex?.(i);
+        newGhostTiles[i] = this.#maze.ghostStarts()[i];
+      } else {
+        lifeCollision = true;
+      }
+    }
+
+    if (lifeCollision) {
       this.#scoring?.onCollision?.();
       this.#resetPositions();
     } else {
-      this.#ghosts = [...ghostMoves];
+      this.#ghosts = newGhostTiles;
     }
 
     // Evaluate game-over AFTER pellet collection and collision handling.
