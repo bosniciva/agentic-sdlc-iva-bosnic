@@ -63,3 +63,28 @@ def test_leaderboard_be_004_1_s2_given_score_above_max_when_posted_then_422(
     rows = conn.execute("SELECT * FROM scores").fetchall()
     conn.close()
     assert len(rows) == 0  # nosec B101
+
+
+def test_leaderboard_be_004_1_s3_given_negative_score_when_posted_then_422(
+    fresh_client, make_token
+):
+    # GIVEN — negative score is implausible
+    client, db_path = fresh_client
+    token = make_token()
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"score": -10, "play_time_seconds": 60}
+
+    # WHEN
+    response = client.post("/scores", json=payload, headers=headers)
+
+    # THEN — 422, detail references score with bounds 0..5800
+    assert response.status_code == 422  # nosec B101
+    detail = response.json()["detail"]
+    assert "score" in detail.lower()  # nosec B101
+    assert "0" in detail  # nosec B101 — lower bound mentioned
+
+    # THEN — 0 rows written
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT * FROM scores").fetchall()
+    conn.close()
+    assert len(rows) == 0  # nosec B101
