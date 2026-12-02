@@ -3,6 +3,7 @@ import { Maze } from "./maze";
 import { InputHandler } from "./input-handler";
 import { Renderer } from "./renderer";
 import { GameEngine } from "./game-engine";
+import { Scoring } from "./scoring";
 
 const TILE_SIZE = 16;
 
@@ -24,10 +25,11 @@ export function App() {
     canvas.height = maze.height() * TILE_SIZE;
 
     const input = new InputHandler(window);
+    const scoring = new Scoring();
     const renderer = new Renderer();
     const engine = new GameEngine(maze, input, {
       drawFrame: (state) => renderer.drawFrame(state, context),
-    });
+    }, scoring);
 
     // 60 FPS render loop; the engine advances one tile-based step per
     // STEP_INTERVAL_MS (GAMEPLAY-FE-001.1-S4) and keeps PacMan's current
