@@ -8,6 +8,12 @@ export interface GameState {
   readonly score?: number;
   /** Ghost tiles, drawn when present (GAMEPLAY-FE-003.4). */
   readonly ghosts?: readonly Tile[];
+  /**
+   * Ghost tiles with vulnerability flags (GAMEPLAY-FE-004.4).
+   * When present, the renderer uses this instead of `ghosts` and applies
+   * per-ghost colour. Existing tests that only set `ghosts` are unaffected.
+   */
+  readonly ghostStates?: readonly { tile: Tile; vulnerable: boolean }[];
   /** Lives left, drawn as text when present (GAMEPLAY-FE-003.4). */
   readonly lives?: number;
   /** True after the game ends; triggers game-over overlay (GAMEPLAY-FE-005.3). */
@@ -39,8 +45,12 @@ const WALL_COLOR = "#1e2a78";
 const PACMAN_COLOR = "#ffd800";
 const VOID_COLOR = "#000000";
 const PELLET_COLOR = "#ffb8ae";
-/** One colour per ghost, in start-tile order (GAMEPLAY-FE-003.4-S1). */
+/** One colour per ghost (normal), in start-tile order (GAMEPLAY-FE-003.4-S1). */
 const GHOST_COLORS = ["#ff0000", "#ffb8ff", "#00ffff", "#ffb852"];
+/** Colour for a vulnerable (fleeing) ghost (GAMEPLAY-FE-004.4-S1). */
+const VULNERABLE_COLOR = "#2121ff";
+/** Colour for a non-vulnerable ghost when ghostStates is used (GAMEPLAY-FE-004.4-S1). */
+const GHOST_COLOR = "#ff2121";
 
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
@@ -103,16 +113,29 @@ export class Renderer {
       context.fill();
     }
 
-    // Ghosts — a tile-sized square on each ghost's tile (GAMEPLAY-FE-003.4-S1)
-    (state.ghosts ?? []).forEach((ghost, index) => {
-      context.fillStyle = GHOST_COLORS[index % GHOST_COLORS.length];
-      context.fillRect(
-        ghost.col * TILE_SIZE,
-        ghost.row * TILE_SIZE,
-        TILE_SIZE,
-        TILE_SIZE,
-      );
-    });
+    // Ghosts — drawn from ghostStates (with vulnerability colour) when present,
+    // otherwise from the legacy ghosts array (GAMEPLAY-FE-003.4-S1 / FE-004.4-S1).
+    if (state.ghostStates !== undefined) {
+      for (const gs of state.ghostStates) {
+        context.fillStyle = gs.vulnerable ? VULNERABLE_COLOR : GHOST_COLOR;
+        context.fillRect(
+          gs.tile.col * TILE_SIZE,
+          gs.tile.row * TILE_SIZE,
+          TILE_SIZE,
+          TILE_SIZE,
+        );
+      }
+    } else {
+      (state.ghosts ?? []).forEach((ghost, index) => {
+        context.fillStyle = GHOST_COLORS[index % GHOST_COLORS.length];
+        context.fillRect(
+          ghost.col * TILE_SIZE,
+          ghost.row * TILE_SIZE,
+          TILE_SIZE,
+          TILE_SIZE,
+        );
+      });
+    }
 
     // Score text over the top row of the canvas — the maze geometry
     // is unchanged (GAMEPLAY-FE-002.3-S1)

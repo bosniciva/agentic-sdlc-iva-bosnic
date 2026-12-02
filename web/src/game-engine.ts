@@ -305,6 +305,10 @@ export class GameEngine {
       pacman: this.#pacman,
       score: this.#scoring?.currentScore() ?? 0,
       ghosts: [...this.#ghosts],
+      ghostStates: this.#ghosts.map((tile, i) => ({
+        tile,
+        vulnerable: this.#ghostAI?.isVulnerableByIndex?.(i) ?? false,
+      })),
       lives: this.#scoring?.livesRemaining?.(),
       isGameOver: this.#gameOver,
       finalScore: this.#gameOver
