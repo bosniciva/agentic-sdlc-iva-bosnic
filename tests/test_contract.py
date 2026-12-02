@@ -43,3 +43,43 @@ def test_leaderboard_be_001_5_s2_given_renamed_field_when_posted_then_422(
     assert response.status_code == 422  # nosec B101
     detail = response.json()["detail"]
     assert any("play_time_seconds" in str(e) for e in detail)  # nosec B101
+
+
+def test_leaderboard_be_002_3_s1_leaderboard_entry_schema_shape():
+    # GIVEN
+    client = TestClient(app)
+
+    # WHEN
+    response = client.get("/openapi.json")
+    schema = response.json()
+
+    # THEN — LeaderboardEntry schema is present with all four required fields
+    assert response.status_code == 200  # nosec B101
+    assert (
+        "LeaderboardEntry" in schema["components"]["schemas"]
+    ), "LeaderboardEntry schema missing from OpenAPI document"  # nosec B101
+    props = schema["components"]["schemas"]["LeaderboardEntry"]["properties"]
+
+    for field in ("rank", "display_name", "score", "play_time_seconds"):
+        assert (
+            field in props
+        ), f"LeaderboardEntry is missing field: {field}"  # nosec B101
+
+    assert (
+        props["rank"]["type"] == "integer"
+    ), (  # nosec B101
+        f"rank type mismatch: expected integer, got {props['rank'].get('type')}"
+    )
+    assert (
+        props["score"]["type"] == "integer"
+    ), (  # nosec B101
+        f"score type mismatch: expected integer, got {props['score'].get('type')}"
+    )
+    assert props["play_time_seconds"]["type"] == "integer", (  # nosec B101
+        "play_time_seconds type mismatch: expected integer, "
+        f"got {props['play_time_seconds'].get('type')}"
+    )
+    assert props["display_name"]["type"] == "string", (  # nosec B101
+        "display_name type mismatch: expected string, "
+        f"got {props['display_name'].get('type')}"
+    )
