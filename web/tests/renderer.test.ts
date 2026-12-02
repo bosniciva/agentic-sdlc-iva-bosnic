@@ -6,6 +6,9 @@ function fakeContext() {
   return {
     fillRect: vi.fn(),
     fillText: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
     fillStyle: "",
   };
 }

@@ -11,6 +11,15 @@ export interface Context2DLike {
   fillStyle: unknown;
   fillRect(x: number, y: number, w: number, h: number): void;
   fillText(text: string, x: number, y: number): void;
+  beginPath(): void;
+  arc(
+    x: number,
+    y: number,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+  ): void;
+  fill(): void;
 }
 
 /** Side length of one maze tile in pixels. */
@@ -41,7 +50,17 @@ export class Renderer {
       }
     }
 
+    // PacMan is drawn as a filled circle centred on his tile
+    // (GAMEPLAY-FE-001.4-S3); radius 7 is smaller than half a 16px tile.
+    context.beginPath();
+    context.arc(
+      pacman.col * TILE_SIZE + TILE_SIZE / 2,
+      pacman.row * TILE_SIZE + TILE_SIZE / 2,
+      7,
+      0,
+      2 * Math.PI,
+    );
     context.fillStyle = PACMAN_COLOR;
-    context.fillRect(pacman.col * TILE_SIZE, pacman.row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+    context.fill();
   }
 }

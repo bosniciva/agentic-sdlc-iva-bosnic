@@ -11,6 +11,9 @@ export interface FakeContext {
   fillStyle: string;
   fillRect: Mock;
   fillText: Mock;
+  beginPath: Mock;
+  arc: Mock;
+  fill: Mock;
 }
 
 export interface WiredGame {
@@ -29,6 +32,9 @@ export function startGame(): WiredGame {
     fillStyle: "",
     fillRect: vi.fn(),
     fillText: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
   };
   const renderer = new Renderer();
   const engine = new GameEngine(maze, input, {

@@ -11,6 +11,9 @@ describe("GAMEPLAY-FE-001.4-S2: Renderer makes no network calls across 60 frames
       fillStyle: "",
       fillRect: vi.fn(),
       fillText: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
     };
     const maze = new Maze();
     const renderer = new Renderer();
