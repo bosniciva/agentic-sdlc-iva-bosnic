@@ -35,3 +35,24 @@ def test_leaderboard_story_004_s1_given_score_6000_when_posted_then_422_with_rea
     rows = conn.execute("SELECT * FROM scores").fetchall()
     conn.close()
     assert len(rows) == 0  # nosec B101
+
+
+def test_leaderboard_story_004_s2_given_score_5800_when_posted_then_201_one_row(
+    fresh_client, make_token
+):
+    # GIVEN — maximum possible game score (every pellet, power pellet, ghost eat)
+    client, db_path = fresh_client
+    token = make_token(sub="sub-max", name="PerfectPlayer")
+    headers = {"Authorization": f"Bearer {token}"}
+    payload = {"score": MAX_SCORE, "play_time_seconds": LONG_PLAY_TIME}
+
+    # WHEN
+    response = client.post("/scores", json=payload, headers=headers)
+
+    # THEN — 201 and exactly one row containing score 5800
+    assert response.status_code == 201  # nosec B101
+    conn = sqlite3.connect(db_path)
+    rows = conn.execute("SELECT score FROM scores").fetchall()
+    conn.close()
+    assert len(rows) == 1  # nosec B101
+    assert rows[0][0] == MAX_SCORE  # nosec B101
