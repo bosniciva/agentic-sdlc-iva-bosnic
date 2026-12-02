@@ -1093,8 +1093,6 @@ GAMEPLAY-STORY-003   (end-to-end: ghosts chase PacMan in a browser, collision
 
 ---
 
----
-
 # GAMEPLAY-STORY-004: Power pellet makes ghosts vulnerable
 
 **Priority**: Supporting
@@ -1406,8 +1404,6 @@ GAMEPLAY-STORY-004   (end-to-end: power pellet collected in a browser,
 
 ---
 
----
-
 # GAMEPLAY-STORY-005: Game over with final score
 
 **Priority**: Supporting
@@ -1668,8 +1664,6 @@ GAMEPLAY-STORY-005   (end-to-end: game ends by loss or last pellet,
 
 ---
 
----
-
 # GAMEPLAY-STORY-006: Display submission result to the player
 
 **Priority**: Supporting
@@ -1910,5 +1904,3 @@ GAMEPLAY-STORY-006   (end-to-end: submit at http://localhost:8080, see
                       the 900-score confirmation, leaderboard control,
                       no double submission, generic failure on api stop)
 ```
-
----

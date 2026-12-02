@@ -1083,8 +1083,6 @@ LEADERBOARD-STORY-002   (end-to-end: open leaderboard in a browser at
 
 ---
 
----
-
 # LEADERBOARD-STORY-003: Reject an invalid or missing ID token
 
 **Priority**: Supporting
@@ -1309,8 +1307,6 @@ LEADERBOARD-STORY-003   (end-to-end: expired token rejected with 401,
                         player prompted, re-sign-in and resubmission
                         returns 201 on http://localhost:8000)
 ```
-
----
 
 ---
 
@@ -1546,5 +1542,3 @@ LEADERBOARD-STORY-004   (end-to-end: implausible score rejected with the
                         reason shown; a 5800 maximum game accepted on
                         http://localhost:8000)
 ```
-
----

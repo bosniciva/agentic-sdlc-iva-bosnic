@@ -4,3 +4,5 @@ __pycache__/
 *.pyo
 node_modules/
 web/dist/
+docs/_build/
+docs/README.md
