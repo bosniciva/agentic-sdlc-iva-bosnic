@@ -259,6 +259,39 @@ SO THAT PacMan can be moved without any network calls, satisfying requirement 2 
 * PacMan's tile position is unchanged
 * `Renderer.drawFrame()` is called once with the unchanged position
 
+
+#### SCENARIO 3: Queued turn — PacMan keeps moving until the turn is possible
+
+**Scenario ID**: GAMEPLAY-FE-001.1-S3
+
+**GIVEN**
+* PacMan has just moved one tile to the right along a corridor
+* The Input Handler now reports intent "up" and the tile above PacMan is a wall
+
+**WHEN**
+* `GameEngine.tick()` is called
+
+**THEN**
+* PacMan moves one more tile to the right (he continues in his current direction)
+* `Renderer.drawFrame()` is called once with the updated position
+* On a later tick where the tile above PacMan is walkable, PacMan moves up and his current direction becomes "up"
+
+#### SCENARIO 4: Movement speed — one step per STEP_INTERVAL_MS
+
+**Scenario ID**: GAMEPLAY-FE-001.1-S4
+
+**GIVEN**
+* A Game Engine with `STEP_INTERVAL_MS = 125` (8 tiles per second)
+* The Input Handler reports intent "right" and the tile to the right of PacMan is walkable
+
+**WHEN**
+* `GameEngine.advance(100)` is called, and then `GameEngine.advance(30)`
+
+**THEN**
+* After `advance(100)` PacMan's position is unchanged and `Renderer.drawFrame()` has not been called
+* After `advance(30)` exactly one tick has run: PacMan is one tile to the right and `Renderer.drawFrame()` has been called once
+* Time left over after a step is carried over: `advance(250)` from a fresh engine runs exactly two ticks
+
 ---
 
 ### GAMEPLAY-FE-001.2: Implement the Maze component — fixed layout and walkability rules
@@ -383,6 +416,22 @@ SO THAT the player sees the maze and PacMan position and the 60 FPS / 16.7 ms fr
 
 **THEN**
 * The network-call recorder reports 0 calls
+
+
+#### SCENARIO 3: PacMan is drawn as a filled circle
+
+**Scenario ID**: GAMEPLAY-FE-001.4-S3
+
+**GIVEN**
+* A fake canvas context that records its calls (Vitest environment, no browser)
+* A Maze layout and PacMan on a corridor tile
+
+**WHEN**
+* `Renderer.drawFrame()` is called once
+
+**THEN**
+* PacMan is drawn with `beginPath()`, one `arc()` centred on the middle of his tile with a radius smaller than half a tile, and `fill()` using the PacMan colour
+* No `fillRect()` call uses the PacMan colour
 
 ---
 
