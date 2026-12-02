@@ -1,4 +1,4 @@
-"""FastAPI application — Score Endpoint."""
+"""FastAPI application — Score Endpoint and Leaderboard Endpoint."""
 
 import logging
 import time
@@ -12,6 +12,8 @@ from pacman.score_validation import ImplausibleScoreError, validate_score
 from pacman.settings import load_settings
 
 _access_log = logging.getLogger("pacman.access")
+
+LEADERBOARD_SIZE = 10
 
 app = FastAPI()
 
@@ -65,6 +67,29 @@ class ScoreSubmission(BaseModel):
 
 class ScoreResponse(BaseModel):
     id: int
+
+
+class LeaderboardEntry(BaseModel):
+    rank: int
+    display_name: str
+    score: int
+    play_time_seconds: int
+
+
+@app.get("/leaderboard", response_model=list[LeaderboardEntry])
+def get_leaderboard(request: Request) -> list[LeaderboardEntry]:
+    """Return the top LEADERBOARD_SIZE ranked entries. No token required."""
+    repo: Repository = request.app.state.repository
+    rows = repo.top_scores(LEADERBOARD_SIZE)
+    return [
+        LeaderboardEntry(
+            rank=i + 1,
+            display_name=row["display_name"],
+            score=row["score"],
+            play_time_seconds=row["play_time_seconds"],
+        )
+        for i, row in enumerate(rows)
+    ]
 
 
 @app.post("/scores", response_model=ScoreResponse, status_code=201)
