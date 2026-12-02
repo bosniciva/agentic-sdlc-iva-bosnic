@@ -697,6 +697,23 @@ SO THAT I can see my score change as I collect pellets, without any network call
 * No exception is thrown
 * 0 network calls are made
 
+
+#### SCENARIO 2: The Renderer draws the remaining pellets and power pellets
+
+**Scenario ID**: GAMEPLAY-FE-002.3-S2
+
+**GIVEN**
+* A fake canvas context that records its calls (Vitest environment, no browser)
+* A Maze in which one standard pellet and one power pellet have been collected
+
+**WHEN**
+* `Renderer.drawFrame()` is called once
+
+**THEN**
+* Every remaining standard pellet is drawn as a small filled circle at the centre of its tile (radius 2)
+* Every remaining power pellet is drawn as a larger filled circle at the centre of its tile (radius 5)
+* No circle is drawn for the two collected pellets
+
 ---
 
 ## Implementation Order
