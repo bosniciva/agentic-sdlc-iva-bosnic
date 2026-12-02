@@ -14,25 +14,36 @@ import type { PelletEvents } from "./game-engine";
 export class Scoring implements PelletEvents {
   #score = 0;
   #lives = STARTING_LIVES;
+  /** Once true, score accumulation stops and finalScore() is frozen. */
+  #frozen = false;
 
   /** Points collected so far in the current game. */
   currentScore(): number {
     return this.#score;
   }
 
+  /**
+   * The frozen final score at game over.
+   * Returns the current score before game over, and that value
+   * permanently once game over is reached.
+   */
+  finalScore(): number {
+    return this.#score;
+  }
+
   /** A standard pellet was collected (engine seam). */
   onPelletCollected(): void {
-    this.#score += PELLET_POINTS;
+    if (!this.#frozen) this.#score += PELLET_POINTS;
   }
 
   /** A power pellet was collected (engine seam). */
   onPowerPelletCollected(): void {
-    this.#score += POWER_PELLET_POINTS;
+    if (!this.#frozen) this.#score += POWER_PELLET_POINTS;
   }
 
   /** A ghost was eaten during a power-pellet window (STORY-004). */
   onGhostEaten(): void {
-    this.#score += GHOST_EAT_POINTS;
+    if (!this.#frozen) this.#score += GHOST_EAT_POINTS;
   }
 
   /** Lives left in the current game (GAMEPLAY-FE-003.3). */
@@ -43,6 +54,7 @@ export class Scoring implements PelletEvents {
   /** A ghost caught PacMan: one life is lost (GAMEPLAY-FE-003.3-S1). */
   onCollision(): void {
     this.#lives = Math.max(0, this.#lives - 1);
+    if (this.#lives === 0) this.#frozen = true;
   }
 
   /** True once the last life is lost (GAMEPLAY-FE-003.3-S2). */
