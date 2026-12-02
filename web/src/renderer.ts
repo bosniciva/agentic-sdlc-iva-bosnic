@@ -126,5 +126,16 @@ export class Renderer {
       context.fillStyle = "#ffffff";
       context.fillText(`Lives ${state.lives}`, maze.width() * TILE_SIZE - 64, 13);
     }
+
+    // Game-over overlay (GAMEPLAY-FE-005.3-S1)
+    if (state.isGameOver) {
+      const cx = (maze.width() * TILE_SIZE) / 2;
+      const cy = (maze.height() * TILE_SIZE) / 2;
+      context.fillStyle = "#ffff00";
+      context.fillText("Game Over", cx - 32, cy - 8);
+      if (state.finalScore !== undefined) {
+        context.fillText(`Final Score ${state.finalScore}`, cx - 44, cy + 10);
+      }
+    }
   }
 }
