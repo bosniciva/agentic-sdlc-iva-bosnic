@@ -30,6 +30,7 @@ const TILE_SIZE = 16;
 const WALL_COLOR = "#1e2a78";
 const PACMAN_COLOR = "#ffd800";
 const VOID_COLOR = "#000000";
+const PELLET_COLOR = "#ffb8ae";
 
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
@@ -64,6 +65,33 @@ export class Renderer {
     );
     context.fillStyle = PACMAN_COLOR;
     context.fill();
+
+    // Remaining standard pellets — radius 2 filled circles (GAMEPLAY-FE-002.3-S2)
+    context.fillStyle = PELLET_COLOR;
+    for (const tile of maze.pelletTiles()) {
+      context.beginPath();
+      context.arc(
+        tile.col * TILE_SIZE + TILE_SIZE / 2,
+        tile.row * TILE_SIZE + TILE_SIZE / 2,
+        2,
+        0,
+        2 * Math.PI,
+      );
+      context.fill();
+    }
+
+    // Remaining power pellets — radius 5 filled circles (GAMEPLAY-FE-002.3-S2)
+    for (const tile of maze.powerPelletTiles()) {
+      context.beginPath();
+      context.arc(
+        tile.col * TILE_SIZE + TILE_SIZE / 2,
+        tile.row * TILE_SIZE + TILE_SIZE / 2,
+        5,
+        0,
+        2 * Math.PI,
+      );
+      context.fill();
+    }
 
     // Score text over the top row of the canvas — the maze geometry
     // is unchanged (GAMEPLAY-FE-002.3-S1)
