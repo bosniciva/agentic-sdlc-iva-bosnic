@@ -41,3 +41,17 @@ def test_leaderboard_be_002_1_s1_given_three_rows_when_get_leaderboard_then_rank
     # subject_id must never appear in the response
     for entry in body:
         assert "subject_id" not in entry  # nosec B101
+
+
+def test_leaderboard_be_002_1_s2_given_empty_db_when_get_leaderboard_then_200_empty(
+    fresh_client,
+):
+    # GIVEN — no rows in the database
+    client, _ = fresh_client
+
+    # WHEN
+    response = client.get("/leaderboard")
+
+    # THEN — 200 with an empty list (not 404)
+    assert response.status_code == 200  # nosec B101
+    assert response.json() == []  # nosec B101
