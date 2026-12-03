@@ -141,3 +141,25 @@ test("GAMEPLAY-STORY-006 / OQ-001: given Google returns a CredentialResponse whe
   expect(token).not.toBe("OAUTH-ACCESS-TOKEN"); // nosec
   vi.unstubAllGlobals();
 });
+
+test("GAMEPLAY-STORY-006 / OQ-001: given the user closes or cancels the pop-up when signIn is called then it rejects with a clear error and no token is returned", async () => {
+  // GIVEN — fake GIS; callback invoked with no credential (pop-up cancelled)
+  let initCfg: { callback: (r: unknown) => void } | undefined;
+  const document = { body: { appendChild: () => {} }, head: { appendChild: () => {} }, createElement: () => ({ setAttribute: () => {}, remove: () => {}, appendChild: () => {} }), querySelector: () => null };
+  const id = {
+    initialize: vi.fn((cfg: { callback: (r: unknown) => void }) => { initCfg = cfg; }),
+    renderButton: vi.fn(() => { initCfg?.callback({}); }), // user cancels / closes -> no credential
+    prompt: vi.fn(),
+    cancel: vi.fn(),
+  };
+  const win = { google: { accounts: { id } }, document };
+  vi.stubGlobal("window", win); vi.stubGlobal("document", document);
+
+  // WHEN + THEN
+  await expect(new GoogleSignInProvider("12345.apps.googleusercontent.com").signIn()).rejects.toThrow(/cancel|no ID token/i); // nosec
+  // no token returned
+  try { await new GoogleSignInProvider("12345.apps.googleusercontent.com").signIn(); } catch (e) {
+    expect((e as Error).message).not.toMatch(/JWT|token-[a-z0-9]/i); // nosec
+  }
+  vi.unstubAllGlobals();
+});
