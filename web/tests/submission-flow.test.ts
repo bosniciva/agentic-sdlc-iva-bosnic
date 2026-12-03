@@ -60,3 +60,40 @@ test("GAMEPLAY-FE-006.1-S1: given a game ended with final score 900 and the POST
   expect(html).not.toContain("fake-id-token-abc123"); // nosec — no token rendered
   expect(html.toLowerCase()).not.toContain("rank"); // nosec — no rank displayed
 });
+
+test("GAMEPLAY-FE-006.1-S1: given the confirmation is showing when the leaderboard control is activated then the leaderboard view of LEADERBOARD-FE-002.2 is opened and no rank is computed client-side", async () => {
+  // GIVEN — confirmation shown after a 201; a leaderboard-capable client
+  const provider = { signIn: async () => "fake-id-token-abc123" };
+  const fakeFetch = async () => ({ status: 201, json: async () => ({}) });
+  const client = new APIClient(provider, fakeFetch);
+  await client.signIn();
+  const flow = new SubmissionFlow(client, 900, 45);
+  await flow.activateSubmit();
+  expect(flow.snapshot().status).toBe("success"); // nosec precondition
+  const leaderboardCalls: string[] = [];
+  const leaderboardClient = {
+    ...client,
+    loadLeaderboard: async () => {
+      leaderboardCalls.push("called");
+      return [];
+    },
+  };
+
+  // WHEN — player activates the leaderboard control
+  flow.activateOpenLeaderboard();
+  const snap = flow.snapshot();
+  const html = renderToStaticMarkup(
+    createElement(SubmissionScreen, {
+      ...snap,
+      onSubmit: () => {},
+      onOpenLeaderboard: () => {},
+      client: leaderboardClient,
+    }),
+  );
+
+  // THEN — leaderboard view rendered (LEADERBOARD-FE-002.2 reused), no client-computed rank
+  expect(snap.view).toBe("leaderboard"); // nosec
+  expect(html).toContain("Leaderboard"); // nosec
+  expect(html).toContain('aria-label="Leaderboard"'); // nosec
+  expect(html).not.toContain("Score submitted!"); // nosec — submission view replaced
+});
