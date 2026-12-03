@@ -38,15 +38,15 @@ test("LEADERBOARD-STORY-002-S1: given api and web running, db contains 3 submitt
   // 3 entries, order 1200 (rank 1), 900 (rank 2), 500 (rank 3), display name + play time
   const rows = html.split('class="leaderboard-row"').slice(1);
   expect(rows).toHaveLength(3); // nosec
-  expect(rows[0]).toContain("1."); // nosec
+  expect(rows[0]).toContain("leaderboard-rank\">1<"); // nosec — table rank cell, no `1. ` double numbering (GAMEPLAY-STORY-008)
   expect(rows[0]).toContain("Carol"); // nosec
   expect(rows[0]).toContain("1200"); // nosec
   expect(rows[0]).toContain("30"); // nosec
-  expect(rows[1]).toContain("2."); // nosec
+  expect(rows[1]).toContain("leaderboard-rank\">2<"); // nosec
   expect(rows[1]).toContain("Alice"); // nosec
   expect(rows[1]).toContain("900"); // nosec
   expect(rows[1]).toContain("40"); // nosec
-  expect(rows[2]).toContain("3."); // nosec
+  expect(rows[2]).toContain("leaderboard-rank\">3<"); // nosec
   expect(rows[2]).toContain("Bob"); // nosec
   expect(rows[2]).toContain("500"); // nosec
   expect(rows[2]).toContain("50"); // nosec

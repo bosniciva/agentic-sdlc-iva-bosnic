@@ -62,7 +62,7 @@ test("GAMEPLAY-FE-006.1-S1: given a game ended with final score 900 and the POST
   expect(html.toLowerCase()).not.toContain("rank"); // nosec — no rank displayed
 });
 
-test("GAMEPLAY-FE-006.1-S1: given the confirmation is showing when the leaderboard control is activated then the leaderboard view of LEADERBOARD-FE-002.2 is opened and no rank is computed client-side", async () => {
+test("GAMEPLAY-FE-006.1-S1 + GAMEPLAY-STORY-008: given the confirmation is showing when the leaderboard control is activated then no SECOND leaderboard is rendered and no rank is computed client-side", async () => {
   // GIVEN — confirmation shown after a 201; a leaderboard-capable client
   const provider = { signIn: async () => "fake-id-token-abc123" };
   const fakeFetch = async () => ({ status: 201, json: async () => ({}) });
@@ -92,11 +92,12 @@ test("GAMEPLAY-FE-006.1-S1: given the confirmation is showing when the leaderboa
     }),
   );
 
-  // THEN — leaderboard view rendered (LEADERBOARD-FE-002.2 reused), no client-computed rank
+  // THEN — GAMEPLAY-STORY-008: "Leaderboard" control does NOT render a second
+  // leaderboard section; view state is recorded; no client-computed rank.
   expect(snap.view).toBe("leaderboard"); // nosec
-  expect(html).toContain("Leaderboard"); // nosec
-  expect(html).toContain('aria-label="Leaderboard"'); // nosec
-  expect(html).not.toContain("Score submitted!"); // nosec — submission view replaced
+  expect(html).toContain("Leaderboard"); // nosec — the control label
+  expect(html).not.toContain('class="leaderboard-panel"'); // nosec — no second instance
+  expect(html).not.toContain('class="leaderboard-table"'); // nosec — no second table
 });
 
 test("GAMEPLAY-FE-006.3-S1: given the POST is in flight and has not answered when the player activates the control 3 times then the control reports disabled=true throughout and 0 additional POSTs are sent", async () => {

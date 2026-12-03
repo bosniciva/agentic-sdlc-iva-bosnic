@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 
 import type { APIClient } from "./api-client";
-import { LeaderboardScreen } from "./leaderboard-view";
 import { SubmissionMessage } from "./submission-message";
 
 /** Which view the submission area is showing. */
@@ -62,17 +61,18 @@ export function SubmissionScreen(props: SubmissionScreenProps): ReactElement {
     message = null,
     disabled = false,
     submitted = false,
-    view = "submission",
     onSubmit,
     onOpenLeaderboard,
     onNewGame,
-    client,
-    leaderboardUrl,
   } = props;
 
-  if (view === "leaderboard" && client) {
-    return <LeaderboardScreen client={client} leaderboardUrl={leaderboardUrl} />;
-  }
+  // GAMEPLAY-STORY-008 / GAMEPLAY-FE-008.1-S4: exactly ONE leaderboard
+  // instance lives in the app; the "Leaderboard" control does NOT render a
+  // second one. It scrolls the single section into view instead.
+  const openLeaderboard = () => {
+    onOpenLeaderboard?.();
+    scrollToLeaderboard();
+  };
 
   return (
     <section className="submission" aria-label="Score submission">
@@ -95,7 +95,7 @@ export function SubmissionScreen(props: SubmissionScreenProps): ReactElement {
         <button
           type="button"
           className="open-leaderboard"
-          onClick={onOpenLeaderboard}
+          onClick={openLeaderboard}
         >
           {LEADERBOARD_CONTROL_LABEL}
         </button>
@@ -107,4 +107,16 @@ export function SubmissionScreen(props: SubmissionScreenProps): ReactElement {
       ) : null}
     </section>
   );
+}
+
+/** Scroll the single leaderboard section into view (GAMEPLAY-FE-008.1-S4). */
+function scrollToLeaderboard(): void {
+  const doc = (
+    globalThis as {
+      document?: {
+        querySelector?: (sel: string) => { scrollIntoView?: () => void } | null;
+      };
+    }
+  ).document;
+  doc?.querySelector?.(".leaderboard-panel")?.scrollIntoView?.();
 }
