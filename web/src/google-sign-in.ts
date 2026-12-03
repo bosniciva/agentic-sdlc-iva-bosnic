@@ -163,20 +163,101 @@ export class GoogleSignInProvider implements SignInProvider {
     this.clientId = clientId;
   }
 
-  signIn(): Promise<string> {
+  async signIn(): Promise<string> {
     if (!this.clientId) {
-      return Promise.reject(
-        new GoogleSignInNotConfiguredError(
-          `Google Sign-In not configured: missing client ID (${GOOGLE_CLIENT_ID_ENV}); ` +
-            `load ${GOOGLE_IDENTITY_SCRIPT_URL} and provide a real Google OAuth client ID.`,
-        ),
+      throw new GoogleSignInNotConfiguredError(
+        `Google Sign-In not configured: missing client ID (${GOOGLE_CLIENT_ID_ENV}); ` +
+          `load ${GOOGLE_IDENTITY_SCRIPT_URL} and provide a real Google OAuth client ID.`,
       );
     }
-    return Promise.reject(
-      new GoogleSignInNotConfiguredError(
-        `Real Google Sign-In pop-up not wired: load ${GOOGLE_IDENTITY_SCRIPT_URL} ` +
-          `and complete a Google ID-token flow; no token returned.`,
-      ),
-    );
+
+    const win = currentWindow();
+    await loadGoogleIdentityScript(win); // GIS script once; rejects on load failure
+    const id = win.google?.accounts?.id;
+    if (!id) {
+      throw new GoogleSignInNotConfiguredError(
+        `Google Identity Services not available after loading ${GOOGLE_IDENTITY_SCRIPT_URL}`,
+      );
+    }
+    const doc = currentDocument(win);
+    if (!doc) {
+      throw new GoogleSignInNotConfiguredError(
+        "Google Sign-In cannot open a pop-up: no DOM document available",
+      );
+    }
+
+    return await new Promise<string>((resolve, reject) => {
+      let renderedContainer: HTMLElement | null = null;
+      const cleanup = () => {
+        try {
+          renderedContainer?.remove();
+        } catch {
+          /* ignore */
+        }
+        renderedContainer = null;
+      };
+
+      // pending callback slot; `initialize` is called exactly once (GIS contract)
+      this.#pendingCallback = (response) => {
+        // user closed/cancelled the pop-up, or Google returned no credential
+        if (isCancellation(response)) {
+          cleanup();
+          reject(
+            new GoogleSignInNotConfiguredError(
+              "Google Sign-In was cancelled or no ID token was returned",
+            ),
+          );
+          return;
+        }
+        const credential = response?.credential ?? "";
+        // the JWT ID token — NOT an OAuth access token
+        cleanup();
+        resolve(credential);
+      };
+
+      this.#initializeOnce(id);
+
+      // OQ-001 pop-up; Google renders its own button (no custom-button trigger
+      // is supported by GIS); the user clicks it; a pop-up window opens.
+      const container = doc.createElement("div");
+      container.setAttribute("data-google-signin", "true");
+      (doc.body ?? doc.head)?.appendChild(container);
+      renderedContainer = container;
+      try {
+        id.renderButton(container, {
+          theme: "outline",
+          size: "large",
+          text: "signin_with",
+        });
+      } catch (err) {
+        cleanup();
+        reject(
+          new GoogleSignInNotConfiguredError(
+            `Failed to open Google Sign-In pop-up: ${(err as Error).message}`,
+          ),
+        );
+      }
+    });
   }
+
+  /** GIS `initialize` exactly once; callback routes to the active request. */
+  #initializeOnce(id: GoogleAccountsId): void {
+    if (this.#initialized) return;
+    id.initialize({
+      client_id: this.clientId,
+      callback: (response) => this.#pendingCallback?.(response),
+      ux_mode: "popup", // OQ-001 pop-up, NOT redirect; JS API -> callback only
+    });
+    this.#initialized = true;
+  }
+
+  #initialized = false;
+  #pendingCallback: ((response: GoogleCredentialResponse) => void) | null = null;
+}
+
+/** User closed/cancelled the pop-up or Google signalled no credential. */
+function isCancellation(response: GoogleCredentialResponse | undefined): boolean {
+  if (!response) return true;
+  if (response.cancelled || response.dismissed || response.skipped) return true;
+  return typeof response.credential !== "string" || response.credential.length === 0;
 }

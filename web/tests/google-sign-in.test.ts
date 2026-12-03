@@ -62,3 +62,43 @@ test("GAMEPLAY-STORY-006: given the Google client ID is empty when signIn is cal
   expect(loadSpy).not.toHaveBeenCalled(); // nosec
   vi.unstubAllGlobals();
 });
+
+function fakeGoogleWindow(idOverrides: Record<string, unknown> = {}) {
+  let initCfg: { callback: (r: unknown) => void; client_id: string; ux_mode?: string } | undefined;
+  const id = {
+    initialize: vi.fn((cfg: { callback: (r: unknown) => void; client_id: string; ux_mode?: string }) => { initCfg = cfg; }),
+    renderButton: vi.fn(() => { initCfg?.callback({ credential: "JWT-ID-TOKEN" }); }),
+    prompt: vi.fn(),
+    cancel: vi.fn(),
+    ...idOverrides,
+  };
+  const document = {
+    body: { appendChild: () => {} },
+    head: { appendChild: () => {} },
+    createElement: () => ({ setAttribute: () => {}, remove: () => {}, appendChild: () => {} }),
+    querySelector: () => null,
+  };
+  const win = { google: { accounts: { id } }, document };
+  vi.stubGlobal("window", win);
+  vi.stubGlobal("google", win.google);
+  vi.stubGlobal("document", document);
+  return { id, win };
+}
+
+test("GAMEPLAY-STORY-006 / OQ-001: given a real client ID when signIn is called then google.accounts.id.initialize is called exactly once with { client_id, callback } and ux_mode popup", async () => {
+  // GIVEN — fake window.google.accounts (no real Google)
+  const { id } = fakeGoogleWindow();
+  const provider = new GoogleSignInProvider("12345.apps.googleusercontent.com");
+
+  // WHEN
+  await provider.signIn();
+
+  // THEN — initialize called exactly once with client_id + callback (+ popup ux)
+  expect(id.initialize).toHaveBeenCalledTimes(1); // nosec
+  const cfg = (id.initialize as ReturnType<typeof vi.fn>).mock.calls[0][0];
+  expect(cfg.client_id).toBe("12345.apps.googleusercontent.com"); // nosec
+  expect(typeof cfg.callback).toBe("function"); // nosec
+  expect(cfg.ux_mode).toBe("popup"); // nosec — OQ-001 pop-up, not redirect
+  expect(cfg).not.toHaveProperty("login_uri"); // nosec — JS API callback-only
+  vi.unstubAllGlobals();
+});
