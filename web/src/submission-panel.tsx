@@ -17,12 +17,18 @@ export function SubmissionPanel({
   playTimeSeconds,
   onNewGame,
   leaderboardUrl,
+  onLeaderboardReload,
+  onAuthChange,
 }: {
   client: Pick<APIClient, "loadLeaderboard" | "isSignedIn" | "signIn" | "submitScore">;
   score: number;
   playTimeSeconds: number;
   onNewGame: () => void;
   leaderboardUrl?: string;
+  /** GAMEPLAY-FE-008.2-S1: called once after a successful (201) submit to reload the single leaderboard. */
+  onLeaderboardReload?: () => void;
+  /** Called after submit/sign-in changes auth state (re-render session UI). */
+  onAuthChange?: () => void;
 }): ReactElement {
   const flowRef = useRef<SubmissionFlow | null>(null);
   if (flowRef.current === null) {
@@ -35,7 +41,12 @@ export function SubmissionPanel({
     <SubmissionScreen
       {...flow.snapshot()}
       onSubmit={() => {
-        void flow.activateSubmit().then(() => bump());
+        void flow.activateSubmit().then(() => {
+          bump();
+          onAuthChange?.();
+          // GAMEPLAY-FE-008.2-S1: reload the ONE leaderboard exactly once after 201
+          if (flow.snapshot().submitted) onLeaderboardReload?.();
+        });
       }}
       onOpenLeaderboard={() => {
         flow.activateOpenLeaderboard();

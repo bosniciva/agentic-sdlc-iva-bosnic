@@ -44,6 +44,8 @@ export function App(props: AppProps = {}) {
   const [gameOver, setGameOver] = useState<GameOverPayload | null>(initialGameOver);
   // GAMEPLAY-FE-006.1-S2: new game restarts engine + scoring + maze.
   const [gameKey, bumpGameKey] = useReducer((n: number) => n + 1, 0);
+  // GAMEPLAY-FE-008.2: bump to reload the single leaderboard (201 + new game).
+  const [leaderboardVersion, bumpLeaderboard] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -102,6 +104,7 @@ export function App(props: AppProps = {}) {
   const startNewGame = () => {
     setGameOver(null); // confirmation no longer visible (GAMEPLAY-FE-006.1-S2)
     bumpGameKey(); // fresh score 0, 3 lives, fresh maze
+    bumpLeaderboard(); // GAMEPLAY-FE-008.2-S2: reload leaderboard, no page reload
   };
 
   return (
@@ -122,10 +125,15 @@ export function App(props: AppProps = {}) {
           playTimeSeconds={gameOver.playTimeSeconds}
           onNewGame={startNewGame}
           leaderboardUrl={LEADERBOARD_URL}
+          onLeaderboardReload={bumpLeaderboard}
         />
       ) : null}
       {/* LEADERBOARD-FE-002.2 wiring: ranked list; no token required */}
-      <LeaderboardScreen client={apiClient} leaderboardUrl={LEADERBOARD_URL} />
+      <LeaderboardScreen
+        client={apiClient}
+        leaderboardUrl={LEADERBOARD_URL}
+        reloadKey={leaderboardVersion}
+      />
     </main>
   );
 }

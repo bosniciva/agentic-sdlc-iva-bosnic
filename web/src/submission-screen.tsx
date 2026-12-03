@@ -101,7 +101,7 @@ export function SubmissionScreen(props: SubmissionScreenProps): ReactElement {
         </button>
       ) : null}
       {onNewGame ? (
-        <button type="button" className="new-game" onClick={onNewGame}>
+        <button type="button" className="new-game-btn" onClick={onNewGame}>
           {NEW_GAME_CONTROL_LABEL}
         </button>
       ) : null}
