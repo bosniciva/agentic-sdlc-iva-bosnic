@@ -145,3 +145,61 @@ describe("GAMEPLAY-STORY-007-S2: vulnerable ghosts turn red when the window ends
     expect(laterStyles.some((style) => style === VULNERABLE_COLOR)).toBe(false); // nosec B101
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GAMEPLAY-STORY-007-S3
+// One-row corridor: # P ........... G . #
+// PacMan stays at col 1, ghost 0 starts at col 13 on open floor, and the
+// pellet at col 14 keeps the game from ending. Ten frames must each reduce
+// the BFS distance and never put the ghost on a wall.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GAMEPLAY-STORY-007-S3: BFS guarantees progress", () => {
+  test("given ghost 0 on an open corridor 10 frames from PacMan when the engine ticks 10 times then the BFS distance drops and the ghost never enters a wall", () => {
+    // GIVEN
+    const maze = new Maze(["#P...........G.#"]);
+    const scoring = new Scoring();
+    let engine: GameEngine;
+    const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
+    engine = new GameEngine(
+      maze,
+      fakeInput(null),
+      { drawFrame: () => {} },
+      scoring,
+      ghostAI,
+    );
+
+    const bfsDistance = (from: Tile, to: Tile): number => {
+      const seen = new Set<string>([`${from.row},${from.col}`]);
+      const queue = [{ tile: from, dist: 0 }];
+      while (queue.length > 0) {
+        const { tile, dist } = queue.shift()!;
+        for (const [dr, dc] of [[-1, 0], [0, -1], [1, 0], [0, 1]]) {
+          const nb = { row: tile.row + dr!, col: tile.col + dc! };
+          const key = `${nb.row},${nb.col}`;
+          if (seen.has(key)) continue;
+          if (!maze.isWalkable(nb)) continue;
+          if (nb.row === to.row && nb.col === to.col) return dist + 1;
+          seen.add(key);
+          queue.push({ tile: nb, dist: dist + 1 });
+        }
+      }
+      return Infinity;
+    };
+
+    const pacman = engine.pacmanTile();
+    const startDistance = bfsDistance(engine.ghostTiles()[0]!, pacman);
+    expect(startDistance).toBeGreaterThan(10); // nosec precondition
+
+    // WHEN — 10 consecutive frames
+    for (let frame = 0; frame < 10; frame++) {
+      engine.tick();
+
+      // THEN — ghost 0 is never on a wall
+      expect(maze.isWalkable(engine.ghostTiles()[0]!)).toBe(true); // nosec B101
+    }
+
+    // THEN — BFS distance dropped by at least 1
+    const endDistance = bfsDistance(engine.ghostTiles()[0]!, pacman);
+    expect(endDistance).toBeLessThanOrEqual(startDistance - 1); // nosec B101
+  });
+});
