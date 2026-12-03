@@ -13,14 +13,24 @@ import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
 
 const TILE_SIZE = 16;
 
-export function App() {
+/** Optional injection for tests; production uses real defaults. */
+export interface AppProps {
+  /** Injected API client; defaults to a real APIClient + GoogleSignInProvider. */
+  apiClient?: APIClient;
+  /** Initial game-over payload; defaults to null (no game-over panel). */
+  initialGameOver?: GameOverPayload | null;
+}
+
+export function App(props: AppProps = {}) {
+  const { initialGameOver = null } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // LEADERBOARD-FE-002.2 + GAMEPLAY-STORY-006: one API client; leaderboard
   // needs no sign-in. Real Google Sign-In provider (OQ-001 pop-up); NO fake
   // token. Client ID from env; nothing secret is hardcoded. See
   // GoogleSignInProvider for what is still missing.
-  const [apiClient] = useState(
+  const [apiClient] = useState<APIClient>(
     () =>
+      props.apiClient ??
       new APIClient(
         new GoogleSignInProvider(
           (import.meta.env[GOOGLE_CLIENT_ID_ENV] as string | undefined) ?? "",
@@ -31,7 +41,7 @@ export function App() {
   );
 
   // GAMEPLAY-STORY-005 handoff -> GAMEPLAY-STORY-006 submission UI.
-  const [gameOver, setGameOver] = useState<GameOverPayload | null>(null);
+  const [gameOver, setGameOver] = useState<GameOverPayload | null>(initialGameOver);
   // GAMEPLAY-FE-006.1-S2: new game restarts engine + scoring + maze.
   const [gameKey, bumpGameKey] = useReducer((n: number) => n + 1, 0);
 
