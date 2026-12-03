@@ -131,3 +131,32 @@ test("GAMEPLAY-FE-006.3-S1: given the POST is in flight and has not answered whe
   );
   expect(html).toContain("disabled"); // nosec
 });
+
+test("GAMEPLAY-FE-006.3-S2 + no double submission: given the POST completed with 201 when the outcome is processed then disabled=false AND no double submission occurs after the first successful submit", async () => {
+  // GIVEN — real APIClient signed in; api answers 201; count POSTs
+  const provider = { signIn: async () => "fake-id-token-abc123" };
+  const posts: unknown[] = [];
+  const fakeFetch = async (input: string, init?: RequestInit) => {
+    if (init?.method === "POST") posts.push(1);
+    return { status: 201, json: async () => ({}) };
+  };
+  const client = new APIClient(provider, fakeFetch);
+  await client.signIn();
+  const flow = new SubmissionFlow(client, 900, 45);
+
+  // WHEN — first activation succeeds (201); then the player activates again
+  await flow.activateSubmit();
+  const disabledAfter201 = flow.snapshot().disabled;
+  await flow.activateSubmit();
+  await flow.activateSubmit();
+
+  // THEN — re-enabled (not in-flight) AND ignored after success; no second POST
+  expect(disabledAfter201).toBe(false); // nosec — disabled=false after 201
+  expect(flow.snapshot().submitted).toBe(true); // nosec
+  expect(posts).toHaveLength(1); // nosec — no double submission
+  // rendered control: disabled flag reflects in-flight only; success latches
+  const html = renderToStaticMarkup(
+    createElement(SubmissionScreen, { score: 900, submitted: true, status: "success", message: "Score submitted!", onSubmit: () => {} }),
+  );
+  expect(html).toContain("Score submitted!"); // nosec
+});
