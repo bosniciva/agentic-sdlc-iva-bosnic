@@ -1112,11 +1112,13 @@ GAMEPLAY-STORY-003   (end-to-end: ghosts chase PacMan in a browser, collision
 
 The architecture names power pellets and ghost eating but fixes no numbers or behaviour details. These decisions close the silence; they also resolve GAP-001 from GAMEPLAY-STORY-002:
 
+> **Note — tick rate alignment (see GAMEPLAY-STORY-007 §"Decision / GAP").** The word "frame" in earlier drafts of this story meant one engine tick, not one rendered frame. All timing numbers in this story use ticks (`TICKS_PER_SECOND = 8`, `STEP_INTERVAL_MS = 125 ms`). Rendering stays at 60 FPS; the game-logic loop fires 8 times per second.
+
 1. **Point values.** `PELLET_POINTS` = 10, `POWER_PELLET_POINTS` = 50, `GHOST_EAT_POINTS` = 200. These are the concrete values behind the constants in GAMEPLAY-STORY-002 and LEADERBOARD-STORY-001.
-2. **Vulnerable window.** Collecting a power pellet makes all four ghosts vulnerable for `VULNERABLE_SECONDS` = 6 seconds (360 frames at 60 FPS), measured by the Game Engine's frame counter.
+2. **Vulnerable window.** Collecting a power pellet makes all four ghosts vulnerable for `VULNERABLE_SECONDS` = 6 seconds (`VULNERABLE_TICKS` = 48 = `VULNERABLE_SECONDS × TICKS_PER_SECOND`, where `TICKS_PER_SECOND = 1000 / STEP_INTERVAL_MS = 8`), measured by the Game Engine's tick counter. Rendering stays at 60 FPS; only the game-logic tick rate is 8/s.
 3. **Vulnerable movement.** During the window each ghost moves one walkable tile per tick to the neighbouring tile with the largest Manhattan distance from PacMan (fleeing), same tie-break order up, left, down, right.
 4. **Eating a ghost.** When PacMan's tile equals a vulnerable ghost's tile, the ghost is eaten: `GHOST_EAT_POINTS` = 200 is added to the score and the ghost returns to its start tile, vulnerable state removed. Colliding with a non-vulnerable ghost follows GAMEPLAY-STORY-003 (one life lost).
-5. **Window end.** When the 360 frames elapse, all remaining ghosts become non-vulnerable in the same frame.
+5. **Window end.** When the 48 ticks elapse, all remaining ghosts become non-vulnerable in the same tick.
 
 ---
 
@@ -1135,11 +1137,11 @@ SO THAT I can defend myself against the ghosts and earn extra score, without net
 * A power pellet is on the tile PacMan enters
 
 **WHEN**
-* PacMan moves onto the power pellet tile and, within the next frames, moves onto the tile of a vulnerable ghost
+* PacMan moves onto the power pellet tile and, within the next ticks, moves onto the tile of a vulnerable ghost
 
 **THEN**
 * The power pellet is removed from the Maze and 50 points are added (score 150)
-* All four ghosts become vulnerable for 360 frames
+* All four ghosts become vulnerable for 48 ticks (`VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`)
 * Eating the vulnerable ghost adds 200 points (score 350) and returns that ghost to its start tile as non-vulnerable
 * 0 network requests are made
 
@@ -1148,11 +1150,11 @@ SO THAT I can defend myself against the ghosts and earn extra score, without net
 **Scenario ID**: GAMEPLAY-STORY-004-S2
 
 **GIVEN**
-* A power pellet was collected 360 frames ago and no other power pellet was collected since
+* A power pellet was collected 48 ticks ago and no other power pellet was collected since
 * PacMan has not eaten any of the ghosts
 
 **WHEN**
-* The Game Engine processes frame 361
+* The Game Engine processes tick 49
 
 **THEN**
 * All four ghosts are non-vulnerable again
@@ -1164,7 +1166,7 @@ SO THAT I can defend myself against the ghosts and earn extra score, without net
 **Scenario ID**: GAMEPLAY-STORY-004-S3
 
 **GIVEN**
-* The vulnerability window is still active (fewer than 360 frames since collection)
+* The vulnerability window is still active (fewer than 48 ticks since collection)
 * An eaten ghost has returned to its start tile as non-vulnerable
 
 **WHEN**
@@ -1250,7 +1252,7 @@ SO THAT the power pellet is consumed exactly once and the Game Engine can start 
 - `12-glossary.md` §"Domain Terms" — Power pellet, Ghost
 
 AS A developer
-I WANT Ghost AI to move vulnerable ghosts to the walkable neighbour with the largest Manhattan distance from PacMan (tie-break up, left, down, right), and the Game Engine to end vulnerability after 360 frames
+I WANT Ghost AI to move vulnerable ghosts to the walkable neighbour with the largest Manhattan distance from PacMan (tie-break up, left, down, right), and the Game Engine to end vulnerability after 48 ticks (`VULNERABLE_TICKS`)
 SO THAT ghosts visibly flee during the 6-second window and become dangerous again exactly when it expires, per Decisions rules 2, 3, and 5
 
 #### SCENARIO 1: Vulnerable ghost flees PacMan (Q2)
@@ -1267,22 +1269,22 @@ SO THAT ghosts visibly flee during the 6-second window and become dangerous agai
 **THEN**
 * The returned tile is `(5, 4)` — Manhattan distance to PacMan grows from 4 to 5
 
-#### SCENARIO 2: Window ends exactly at frame 360 (Q2)
+#### SCENARIO 2: Window ends exactly at tick 48 (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-004.2-S2
 
 **GIVEN**
-* A power pellet was collected on frame 0
-* A `GameEngine` frame counter is at 359 with all four ghosts vulnerable
+* A power pellet was collected on tick 0
+* A `GameEngine` tick counter is at 47 with all four ghosts vulnerable
 
 **WHEN**
-* `GameEngine.tick()` runs frame 360
+* `GameEngine.tick()` runs tick 48
 
 **THEN**
 * All four ghosts still have `vulnerable = true`
 
 **WHEN**
-* `GameEngine.tick()` runs frame 361
+* `GameEngine.tick()` runs tick 49
 
 **THEN**
 * All four ghosts have `vulnerable = false`
@@ -1389,7 +1391,7 @@ SO THAT I can see at a glance which ghosts I can eat, without network calls
 GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
        ↓
 GAMEPLAY-FE-004.1    (Maze power pellet tiles — extends GAMEPLAY-FE-002.2)
-GAMEPLAY-FE-004.2    (Ghost AI vulnerable movement + 360-frame window —
+GAMEPLAY-FE-004.2    (Ghost AI vulnerable movement + 48-tick window —
                       extends GAMEPLAY-FE-003.1 and the Game Engine)
        ↓
 GAMEPLAY-FE-004.3    (Scoring onGhostEaten + collision routing —
@@ -1421,8 +1423,10 @@ GAMEPLAY-STORY-004   (end-to-end: power pellet collected in a browser,
 
 ## Decisions (architecture-silent values)
 
+> **Note — tick rate alignment (see GAMEPLAY-STORY-007 §"Decision / GAP").** The word "frame" in earlier drafts of this story meant one engine tick. All timing numbers here use ticks (`TICKS_PER_SECOND = 8`). Rendering stays at 60 FPS.
+
 1. **Game-over conditions.** The game ends when either (a) `Scoring.livesRemaining() === 0` (loss), or (b) `Maze.pelletsRemaining() === 0` and `Maze.powerPelletsRemaining() === 0` (win: every standard and power pellet collected). No other end condition exists.
-2. **Play time.** The Game Engine counts frames from game start to game over; play time in seconds is `floor(frames / 60)` at 60 FPS.
+2. **Play time.** The Game Engine counts ticks from game start to game over; play time in seconds is `floor(ticks / TICKS_PER_SECOND)` where `TICKS_PER_SECOND = 8` (`1000 / STEP_INTERVAL_MS`). Rendering stays at 60 FPS; only the game-logic tick rate is 8/s.
 3. **End state.** On game over the engine stops updating game state (no further ghost or PacMan movement) and hands `Scoring.finalScore()` and the play time to the API Client exactly once. The submission UI is GAMEPLAY-STORY-006.
 
 ---
@@ -1438,7 +1442,7 @@ SO THAT a well-defined result exists that can be submitted to the leaderboard
 **Scenario ID**: GAMEPLAY-STORY-005-S1
 
 **GIVEN**
-* A game is in progress with 1 life remaining, score 500, and 300 frames elapsed
+* A game is in progress with 1 life remaining, score 500, and 300 ticks elapsed
 
 **WHEN**
 * PacMan collides with a non-vulnerable ghost (losing the last life)
@@ -1446,7 +1450,7 @@ SO THAT a well-defined result exists that can be submitted to the leaderboard
 **THEN**
 * `Scoring.isGameOver()` returns `true` and the game state stops updating
 * `Scoring.finalScore()` returns `500`
-* The play time handed over is `5` seconds (300 frames / 60)
+* The play time handed over is `37` seconds (`floor(300 / TICKS_PER_SECOND)` = `floor(300 / 8)`)
 * The final score and play time are handed to the API Client exactly once
 * 0 network requests are made during the handoff (the POST itself is LEADERBOARD-STORY-001 / GAMEPLAY-STORY-006)
 
@@ -1455,7 +1459,7 @@ SO THAT a well-defined result exists that can be submitted to the leaderboard
 **Scenario ID**: GAMEPLAY-STORY-005-S2
 
 **GIVEN**
-* A game is in progress with 2 lives, score 900, 420 frames elapsed
+* A game is in progress with 2 lives, score 900, 420 ticks elapsed
 * `Maze.pelletsRemaining()` is `1` and `Maze.powerPelletsRemaining()` is `0`
 
 **WHEN**
@@ -1464,7 +1468,7 @@ SO THAT a well-defined result exists that can be submitted to the leaderboard
 **THEN**
 * `Scoring.isGameOver()` returns `true` and the game state stops updating
 * `Scoring.finalScore()` returns `900`
-* The play time handed over is `7` seconds
+* The play time handed over is `52` seconds (`floor(420 / 8)`)
 * The final score and play time are handed to the API Client exactly once
 
 ### SCENARIO 3: Input after game over has no effect
@@ -1521,13 +1525,13 @@ SO THAT the game cannot continue after its end and the submission has one well-d
 **Scenario ID**: GAMEPLAY-FE-005.1-S1
 
 **GIVEN**
-* A `GameEngine` with mocked Scoring and API Client (Vitest environment), 1 life remaining, 300 frames elapsed
+* A `GameEngine` with mocked Scoring and API Client (Vitest environment), 1 life remaining, 300 ticks elapsed
 
 **WHEN**
 * `Scoring.onCollision()` fires (last life lost) and `GameEngine.tick()` is called
 
 **THEN**
-* `APIClient.receiveFinalScore(500, 5)` is called exactly once (score and play time in seconds)
+* `APIClient.receiveFinalScore(500, 37)` is called exactly once (score and play time in seconds: `floor(300 / 8)`)
 * A further `GameEngine.tick()` changes no ghost or PacMan position
 
 #### SCENARIO 2: Last pellet stops the loop and triggers the handoff (Q2)
@@ -1535,13 +1539,13 @@ SO THAT the game cannot continue after its end and the submission has one well-d
 **Scenario ID**: GAMEPLAY-FE-005.1-S2
 
 **GIVEN**
-* A `GameEngine` with 2 lives, 420 frames elapsed, `Maze.pelletsRemaining()` = 1, `Maze.powerPelletsRemaining()` = 0
+* A `GameEngine` with 2 lives, 420 ticks elapsed, `Maze.pelletsRemaining()` = 1, `Maze.powerPelletsRemaining()` = 0
 
 **WHEN**
 * PacMan's move collects the last standard pellet
 
 **THEN**
-* `APIClient.receiveFinalScore(900, 7)` is called exactly once
+* `APIClient.receiveFinalScore(900, 52)` is called exactly once (`floor(420 / 8)`)
 * `Maze.pelletsRemaining()` returns `0` and the engine takes no further movement updates
 
 ---
@@ -1557,7 +1561,7 @@ SO THAT the game cannot continue after its end and the submission has one well-d
 - `12-glossary.md` §"Domain Terms" — Score, Play time
 
 AS A developer
-I WANT Scoring to expose `finalScore()` (the score accumulated at game over, frozen) and the Game Engine to derive play time as `floor(frames / 60)`
+I WANT Scoring to expose `finalScore()` (the score accumulated at game over, frozen) and the Game Engine to derive play time as `floor(ticks / TICKS_PER_SECOND)` where `TICKS_PER_SECOND = 8`
 SO THAT the submitted payload carries one stable final score and an integer play time in seconds, per Decisions rule 2
 
 #### SCENARIO 1: finalScore is frozen after game over (Q2)
@@ -1573,31 +1577,31 @@ SO THAT the submitted payload carries one stable final score and an integer play
 **THEN**
 * `Scoring.finalScore()` still returns `500`
 
-#### SCENARIO 2: Play time is floor(frames / 60) (Q2)
+#### SCENARIO 2: Play time is floor(ticks / TICKS_PER_SECOND) (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-005.2-S2
 
 **GIVEN**
-* A `GameEngine` at frame 299 of a game that ends on frame 300
+* A `GameEngine` at tick 299 of a game that ends on tick 300
 
 **WHEN**
-* Game over occurs on frame 300
+* Game over occurs on tick 300
 
 **THEN**
-* The play time handed to the API Client is `5` seconds (floor(300/60))
+* The play time handed to the API Client is `37` seconds (`floor(300 / 8)`)
 
 #### SCENARIO 3: Play time for a sub-second game is 0 (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-005.2-S3
 
 **GIVEN**
-* A game ends on frame 59
+* A game ends on tick 7
 
 **WHEN**
 * Game over occurs
 
 **THEN**
-* The play time handed over is `0` seconds
+* The play time handed over is `0` seconds (`floor(7 / 8) = 0`)
 
 ---
 
@@ -1923,6 +1927,26 @@ GAMEPLAY-STORY-006   (end-to-end: submit at http://localhost:8080, see
 
 ---
 
+## Decision / GAP
+
+**Tick rate vs. rendering frame rate mismatch (discovered during implementation review).**
+
+The Game Engine advances game logic once per `STEP_INTERVAL_MS = 125 ms` (`web/src/constants.ts`), giving `TICKS_PER_SECOND = 1000 / STEP_INTERVAL_MS = 8` logic ticks per second. `requestAnimationFrame` drives the Renderer at 60 FPS independently. Earlier drafts of GAMEPLAY-STORY-004, GAMEPLAY-STORY-005, and this story used the word "frame" to mean one engine tick. Because of that ambiguity several numbers were stated against a 60-FPS clock instead of the 8-tick/s clock, producing values that were ~7.5× too large.
+
+**Decision**: in all Gameplay stories, **"frame" means one engine tick**. All timing is specified in seconds and converted with `TICKS_PER_SECOND = 8`. Rendering stays at 60 FPS; only the game-logic loop fires at 8 ticks/s.
+
+The corrected constants are:
+
+| Concept | Old (frames @ 60 FPS) | New (ticks @ 8/s) |
+|---|---|---|
+| Vulnerable window | 360 frames | `VULNERABLE_TICKS = 48` (`VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`) |
+| Ghost release delays | `[0, 30, 60, 90]` frames | `GHOST_RELEASE_TICKS = [0, 4, 8, 12]` ticks (`[0, 0.5, 1, 1.5] × 8`) |
+| Play time formula | `floor(frames / 60)` | `floor(ticks / TICKS_PER_SECOND)` = `floor(ticks / 8)` |
+
+Every scenario in STORY-004, STORY-005, and STORY-007 that referenced the old frame counts has been updated to use the corrected tick counts. The rendering frame rate (60 FPS, `requestAnimationFrame`) is unaffected.
+
+---
+
 ## Decisions (architecture-silent values)
 
 The architecture states there are four ghosts and that Ghost AI "determines ghost movement and behaviour", but fixes no pathing algorithm, personality targets, release schedule, reversal rule, frightened movement rule, or same-tile tie-break. The following decisions close that gap and supersede the Manhattan-distance movement decision from GAMEPLAY-STORY-003 (GAP-002, rule 2) and the flee-to-maximum-distance rule from GAMEPLAY-STORY-004 (Decisions rule 3), because those rules caused the bugs listed in the Open Questions below.
@@ -1936,15 +1960,15 @@ The architecture states there are four ghosts and that Ghost AI "determines ghos
    - Ghost 3 (patrol): if the BFS distance from Ghost 3's current tile to PacMan's tile is greater than 8 tiles, target = PacMan's tile; otherwise target = Ghost 3's assigned corner tile.
    - Corner tiles (constants): `CORNER_GHOST3 = { row: 1, col: MAZE_COLS - 2 }` (top-right walkable corner). The exact row/column index depends on the fixed maze layout. **This constant must be verified against the real layout before implementation** (OQ-007-001).
 
-3. **Release from the ghost box.** Each ghost i leaves the box after `GHOST_RELEASE_FRAMES[i]` frames from game start: `[0, 30, 60, 90]`. Before release a ghost stays on its start tile inside the box. At release Ghost AI computes a BFS path from the ghost's start tile to the first walkable corridor tile outside the box (the box exit tile, a constant `BOX_EXIT_TILE`). The ghost follows this path one step per frame until it reaches `BOX_EXIT_TILE`, after which normal personality targeting applies. **`BOX_EXIT_TILE` must be confirmed from the fixed maze layout before implementation** (OQ-007-001).
+3. **Release from the ghost box.** Each ghost i leaves the box after `GHOST_RELEASE_TICKS[i]` ticks from game start: `[0, 4, 8, 12]` (= `[0, 0.5, 1, 1.5] × TICKS_PER_SECOND`). Before release a ghost stays on its start tile inside the box. At release Ghost AI computes a BFS path from the ghost's start tile to the first walkable corridor tile outside the box (the box exit tile, a constant `BOX_EXIT_TILE`). The ghost follows this path one step per tick until it reaches `BOX_EXIT_TILE`, after which normal personality targeting applies. **`BOX_EXIT_TILE` must be confirmed from the fixed maze layout before implementation** (OQ-007-001).
 
-4. **Eaten-ghost return and re-release.** When a ghost is eaten (GAMEPLAY-STORY-004) it returns to its start tile by following the BFS shortest path from wherever it was eaten (one step per frame, same speed as normal movement, `vulnerable` state cleared immediately on eating). Box tiles are treated as walkable during this return path only (OQ-007-004). Once back on its start tile the same `GHOST_RELEASE_FRAMES[i]` delay restarts; the ghost waits that many frames before exiting the box again.
+4. **Eaten-ghost return and re-release.** When a ghost is eaten (GAMEPLAY-STORY-004) it returns to its start tile by following the BFS shortest path from wherever it was eaten (one step per tick, same speed as normal movement, `vulnerable` state cleared immediately on eating). Box tiles are treated as walkable during this return path only (OQ-007-004). Once back on its start tile the same `GHOST_RELEASE_TICKS[i]` delay restarts; the ghost waits that many ticks before exiting the box again.
 
 5. **No reversing.** A ghost never moves back to the tile it came from (its previous tile) in the same step, unless that is the only walkable neighbour reachable by BFS, or the mode just changed to or from vulnerable (the frame the power pellet is collected, and the frame the vulnerability window expires). On those two transition frames the no-reverse rule is lifted for that frame only.
 
 6. **Frightened movement.** When a ghost is vulnerable, at a junction (a tile with two or more walkable neighbours excluding the previous tile) the ghost picks a walkable direction uniformly at random, excluding reverse, using an injectable seeded RNG (`GhostAI` accepts an `rng: () => number` parameter, defaulting to `Math.random`). Vulnerable ghosts advance one step every 2 frames (half speed); on odd frames they stay on their current tile.
 
-7. **Vulnerability end.** At frame `powerPelletFrame + 360` (the first frame after the 360-frame window closes) every ghost that has not been eaten transitions from `vulnerable = true` to `vulnerable = false` in the same Game Engine tick, and the Renderer draws them in `GHOST_COLOR = "#ff2121"` from that frame onward. This transition is enforced through GameEngine → GameState → Renderer, not only inside GhostAI.
+7. **Vulnerability end.** At tick `powerPelletTick + 48` (the first tick after the 48-tick window closes, `VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`) every ghost that has not been eaten transitions from `vulnerable = true` to `vulnerable = false` in the same Game Engine tick, and the Renderer draws them in `GHOST_COLOR = "#ff2121"` from that tick onward. This transition is enforced through GameEngine → GameState → Renderer, not only inside GhostAI.
 
 8. **Same-tile collision tie-break.** If two ghosts would arrive at the same tile in the same frame, the lower-index ghost takes the computed step and the higher-index ghost stays on its previous tile (it retries its BFS next frame). This prevents any two ghosts from ever occupying the same tile at the end of a frame.
 
@@ -1976,41 +2000,41 @@ Resolved by Decision 10: the ghost starts vulnerable. No further action needed u
 ## Original Story
 
 AS A player
-I WANT the four ghosts to navigate via shortest-path BFS, each follow a distinct target strategy, leave the ghost box on a staggered schedule, and during a power pellet move randomly at half speed — with the vulnerability colour restored to normal at exactly frame 360
+I WANT the four ghosts to navigate via shortest-path BFS, each follow a distinct target strategy, leave the ghost box on a staggered schedule, and during a power pellet move randomly at half speed — with the vulnerability colour restored to normal at exactly tick 48
 SO THAT the ghosts look and behave distinctly, never get stuck on walls, and the power-pellet window ends reliably, without any network round trips
 
-### SCENARIO 1: Ghosts spread out from start — four distinct positions after 31 frames
+### SCENARIO 1: Ghosts spread out from start — four distinct positions after 5 ticks
 
 **Scenario ID**: GAMEPLAY-STORY-007-S1
 
 **GIVEN**
-* A game is in progress from frame 0 (Vitest environment, no browser or canvas)
-* `GHOST_RELEASE_FRAMES = [0, 30, 60, 90]`
+* A game is in progress from tick 0 (Vitest environment, no browser or canvas)
+* `GHOST_RELEASE_TICKS = [0, 4, 8, 12]`
 * The maze is fully walkable around the box exit
 
 **WHEN**
-* The Game Engine processes 31 frames
+* The Game Engine processes 5 ticks
 
 **THEN**
-* Ghost 0 and Ghost 1 are both outside the box and on different tiles
-* Ghost 2 and Ghost 3 are still on their respective start tiles inside the box
-* No two ghosts share the same tile at the end of frame 31
+* Ghost 0 and Ghost 1 are both outside the box and on different tiles (Ghost 0 released at tick 0, Ghost 1 at tick 4)
+* Ghost 2 and Ghost 3 are still on their respective start tiles inside the box (Ghost 2 releases at tick 8, Ghost 3 at tick 12)
+* No two ghosts share the same tile at the end of tick 5
 
-### SCENARIO 2: Vulnerable ghosts return to `#ff2121` at exactly frame 360 (Q1, Q2)
+### SCENARIO 2: Vulnerable ghosts return to `#ff2121` at exactly tick 48 (Q1, Q2)
 
 **Scenario ID**: GAMEPLAY-STORY-007-S2
 
 **GIVEN**
-* A power pellet was collected on frame 0 and no ghost has been eaten since
+* A power pellet was collected on tick 0 and no ghost has been eaten since
 * All four ghosts are outside the box and have `vulnerable = true`
 
 **WHEN**
-* The Game Engine processes frame 360 and then the Renderer draws that frame
+* The Game Engine processes tick 48 and then the Renderer draws that tick
 
 **THEN**
-* All four ghosts have `vulnerable = false` in the game state at the end of frame 360
-* The Renderer draws every ghost with fill colour `#ff2121` in that frame
-* No ghost is drawn with `#2121ff` across 10 further frames
+* All four ghosts have `vulnerable = false` in the game state at the end of tick 48
+* The Renderer draws every ghost with fill colour `#ff2121` in that tick
+* No ghost is drawn with `#2121ff` across 10 further ticks
 
 ### SCENARIO 3: Ghost never gets stuck — BFS guarantees progress when a path exists
 
@@ -2186,39 +2210,39 @@ SO THAT all four ghosts navigate correctly through the maze without getting stuc
 - `10-quality-requirements.md` Q2
 
 AS A developer
-I WANT `GhostAI` to hold each ghost in its start tile until its `GHOST_RELEASE_FRAMES[i]` frame, then guide it to `BOX_EXIT_TILE` via BFS before switching to personality targeting; and when a ghost is eaten, to guide it back to its start tile via BFS (treating box tiles as walkable) and restart the same delay
-SO THAT ghosts leave the box staggered and eaten ghosts return and re-release correctly, with no two ghosts on the same tile at any frame end
+I WANT `GhostAI` to hold each ghost in its start tile until its `GHOST_RELEASE_TICKS[i]` tick, then guide it to `BOX_EXIT_TILE` via BFS before switching to personality targeting; and when a ghost is eaten, to guide it back to its start tile via BFS (treating box tiles as walkable) and restart the same delay
+SO THAT ghosts leave the box staggered and eaten ghosts return and re-release correctly, with no two ghosts on the same tile at any tick end
 
-#### SCENARIO 1: Ghost 0 leaves the box at frame 0 (Q2)
+#### SCENARIO 1: Ghost 0 leaves the box at tick 0 (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-007.2-S1
 
 **GIVEN**
-* A `GhostAI` initialised at frame 0 with `GHOST_RELEASE_FRAMES = [0, 30, 60, 90]` (Vitest, no browser)
+* A `GhostAI` initialised at tick 0 with `GHOST_RELEASE_TICKS = [0, 4, 8, 12]` (Vitest, no browser)
 * Ghost 0 is on its start tile inside the box; `BOX_EXIT_TILE` is a known walkable corridor tile
 
 **WHEN**
-* `GhostAI.nextStep(ghost0, gameState)` is called on frame 0
+* `GhostAI.nextStep(ghost0, gameState)` is called on tick 0
 
 **THEN**
 * The returned tile is a step toward `BOX_EXIT_TILE`, not PacMan's tile
 * `Maze.isWalkable(returnedTile)` is `true`
 
-#### SCENARIO 2: Ghost 1 stays inside the box until frame 30 (Q2)
+#### SCENARIO 2: Ghost 1 stays inside the box until tick 4 (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-007.2-S2
 
 **GIVEN**
-* Frame counter is at frame 29
+* Tick counter is at tick 3
 
 **WHEN**
-* `GhostAI.nextStep(ghost1, gameState)` is called on frame 29
+* `GhostAI.nextStep(ghost1, gameState)` is called on tick 3
 
 **THEN**
 * The returned tile equals ghost 1's current tile (stays put)
 
 **WHEN**
-* `GhostAI.nextStep(ghost1, gameState)` is called on frame 30
+* `GhostAI.nextStep(ghost1, gameState)` is called on tick 4
 
 **THEN**
 * The returned tile is a BFS step toward `BOX_EXIT_TILE`
@@ -2243,11 +2267,11 @@ SO THAT ghosts leave the box staggered and eaten ghosts return and re-release co
 **Scenario ID**: GAMEPLAY-FE-007.2-S4
 
 **GIVEN**
-* Ghost 0's BFS return path reaches the start tile on frame F
-* `GHOST_RELEASE_FRAMES[0] = 0`
+* Ghost 0's BFS return path reaches the start tile on tick F
+* `GHOST_RELEASE_TICKS[0] = 0`
 
 **WHEN**
-* `GhostAI.nextStep(ghost0, gameState)` is called on frame F
+* `GhostAI.nextStep(ghost0, gameState)` is called on tick F
 
 **THEN**
 * The returned tile is a step toward `BOX_EXIT_TILE` (delay 0 for ghost 0, so it exits immediately)
@@ -2341,19 +2365,19 @@ SO THAT ghosts never oscillate, frightened movement is random but reproducible i
 * The returned tile is one of N, E, or S — never the previous tile W
 * Calling the method again with the same RNG seed and identical state returns the same tile (deterministic from seed)
 
-#### SCENARIO 5: Frightened ghost does not move on odd frames (Q2)
+#### SCENARIO 5: Frightened ghost does not move on odd ticks (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-007.3-S5
 
 **GIVEN**
 * Ghost G has `vulnerable = true` and is at tile B
-* The current frame number is odd (e.g., frame 101)
+* The current tick number is odd (e.g., tick 101)
 
 **WHEN**
-* `GhostAI.nextStep(G, gameState)` is called on frame 101
+* `GhostAI.nextStep(G, gameState)` is called on tick 101
 
 **THEN**
-* The returned tile equals tile B (no movement on odd frames during frightened mode)
+* The returned tile equals tile B (no movement on odd ticks during frightened mode)
 
 ---
 
@@ -2367,20 +2391,20 @@ SO THAT ghosts never oscillate, frightened movement is random but reproducible i
 - `11-risks-and-technical-debts.md` R6
 
 AS A developer
-I WANT the Game Engine to set `ghost.vulnerable = false` for every non-eaten ghost at frame `powerPelletFrame + 360`, and the Renderer to draw those ghosts in `#ff2121` from that frame onward, with the state transition observable through `GameState` and not only inside `GhostAI`
-SO THAT the 360-frame window ends reliably across the full component chain and no ghost stays blue forever, satisfying Q1 and R6
+I WANT the Game Engine to set `ghost.vulnerable = false` for every non-eaten ghost at tick `powerPelletTick + 48` (`VULNERABLE_TICKS = 48`), and the Renderer to draw those ghosts in `#ff2121` from that tick onward, with the state transition observable through `GameState` and not only inside `GhostAI`
+SO THAT the 48-tick window ends reliably across the full component chain and no ghost stays blue forever, satisfying Q1 and R6
 
-#### SCENARIO 1: Game Engine flips all ghosts to non-vulnerable at frame 360 (Q2)
+#### SCENARIO 1: Game Engine flips all ghosts to non-vulnerable at tick 48 (Q2)
 
 **Scenario ID**: GAMEPLAY-FE-007.4-S1
 
 **GIVEN**
 * A `GameEngine` with mocked `GhostAI` and mocked `Renderer` (Vitest, no browser or canvas)
-* A power pellet was collected on frame 0; frame counter is at 359
+* A power pellet was collected on tick 0; tick counter is at 47
 * All four ghosts have `vulnerable = true` in `GameState`
 
 **WHEN**
-* `GameEngine.tick()` is called (frame 360)
+* `GameEngine.tick()` is called (tick 48)
 
 **THEN**
 * `GameState.ghosts` contains all four ghosts with `vulnerable = false`
@@ -2407,15 +2431,15 @@ SO THAT the 360-frame window ends reliably across the full component chain and n
 **Scenario ID**: GAMEPLAY-FE-007.4-S3
 
 **GIVEN**
-* Frame 359: `GameState.ghosts` have `vulnerable = true`
-* Frame 360: `GameState.ghosts` have `vulnerable = false` (after Game Engine tick)
+* Tick 47: `GameState.ghosts` have `vulnerable = true`
+* Tick 48: `GameState.ghosts` have `vulnerable = false` (after Game Engine tick)
 
 **WHEN**
-* `Renderer.drawFrame()` is called with the frame-359 state, then with the frame-360 state
+* `Renderer.drawFrame()` is called with the tick-47 state, then with the tick-48 state
 
 **THEN**
-* In the frame-359 draw: every ghost drawing call uses `fillStyle = "#2121ff"`
-* In the frame-360 draw: every ghost drawing call uses `fillStyle = "#ff2121"`
+* In the tick-47 draw: every ghost drawing call uses `fillStyle = "#2121ff"`
+* In the tick-48 draw: every ghost drawing call uses `fillStyle = "#ff2121"`
 
 ---
 
@@ -2438,5 +2462,5 @@ GAMEPLAY-FE-007.4    (vulnerability-end transition enforced through
        ↓
 GAMEPLAY-STORY-007   (end-to-end: ghosts spread from box, never stack,
                       never get stuck, blue window ends at exactly
-                      frame 360 in Renderer colour, 0 network calls)
+                      tick 48 in Renderer colour, 0 network calls)
 ```
