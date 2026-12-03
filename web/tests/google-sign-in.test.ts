@@ -119,3 +119,25 @@ test("GAMEPLAY-STORY-006 / OQ-001: given a real client ID when signIn is called 
   expect(id).not.toHaveProperty("oauth2"); // nosec
   vi.unstubAllGlobals();
 });
+
+test("GAMEPLAY-STORY-006 / OQ-001: given Google returns a CredentialResponse when signIn resolves then it resolves with the JWT ID token credential, NOT an access token", async () => {
+  // GIVEN — fake GIS; callback receives BOTH a JWT credential and a (must-ignore) access token
+  let initCfg: { callback: (r: unknown) => void } | undefined;
+  const document = { body: { appendChild: () => {} }, head: { appendChild: () => {} }, createElement: () => ({ setAttribute: () => {}, remove: () => {}, appendChild: () => {} }), querySelector: () => null };
+  const id = {
+    initialize: vi.fn((cfg: { callback: (r: unknown) => void }) => { initCfg = cfg; }),
+    renderButton: vi.fn(() => { initCfg?.callback({ credential: "JWT-ID-TOKEN", access_token: "OAUTH-ACCESS-TOKEN", select_by: "btn" }); }),
+    prompt: vi.fn(),
+    cancel: vi.fn(),
+  };
+  const win = { google: { accounts: { id } }, document };
+  vi.stubGlobal("window", win); vi.stubGlobal("document", document);
+
+  // WHEN
+  const token = await new GoogleSignInProvider("12345.apps.googleusercontent.com").signIn();
+
+  // THEN — the base64 JWT ID token; never the OAuth access token
+  expect(token).toBe("JWT-ID-TOKEN"); // nosec
+  expect(token).not.toBe("OAUTH-ACCESS-TOKEN"); // nosec
+  vi.unstubAllGlobals();
+});
