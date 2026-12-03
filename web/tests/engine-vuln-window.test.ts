@@ -5,11 +5,12 @@ import { GhostAI } from "../src/ghost-ai";
 import { Scoring } from "../src/scoring";
 import { fakeInput } from "./helpers/engine-deps";
 
-// Layout: wall | PacMan | power-pellet | walkable corridor × N | wall
+// Layout: wall | PacMan | power-pellet | corridor | wall | four ghosts | wall.
 // PacMan moves right onto the power pellet on tick 1, then keeps moving.
-// Four ghost tiles at G positions far from PacMan so no collision occurs.
-// Row: # P o . . . . G G G G #
-const LAYOUT = ["#Po....GGGG#"];
+// The wall at column 6 keeps PacMan and the ghosts apart, so the window test
+// cannot be disturbed by a ghost being eaten (which clears vulnerability).
+// Row: # P o . . . # G G G G #
+const LAYOUT = ["#Po...#GGGG#"];
 
 describe("GAMEPLAY-FE-004.2-S2: vulnerability window ends at frame 361", () => {
   test("given power pellet collected on frame 1 when frame 360 runs then ghosts still vulnerable; when frame 361 runs then all ghosts non-vulnerable", () => {

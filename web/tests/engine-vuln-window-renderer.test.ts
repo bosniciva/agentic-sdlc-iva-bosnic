@@ -14,8 +14,9 @@ import { GhostAI } from "../src/ghost-ai";
 import { Scoring } from "../src/scoring";
 import type { GameState } from "../src/renderer";
 
-// Row: # P o . . . . G G G G #
-const LAYOUT = ["#Po....GGGG#"];
+// Row: # P o . . . # G G G G # — the wall keeps ghosts from being eaten,
+// which would otherwise clear an individual ghost's vulnerable flag early.
+const LAYOUT = ["#Po...#GGGG#"];
 
 describe("bug: ghostStates.vulnerable in drawFrame after window expires", () => {
   test("given power pellet on frame 1 when frame 360 runs then drawFrame sees vulnerable=true; when frame 361 runs then drawFrame sees vulnerable=false for all ghosts", () => {
