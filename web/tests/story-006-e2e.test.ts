@@ -69,6 +69,7 @@ test("GAMEPLAY-STORY-006-S1: given a game has ended with final score 900 and pla
   // THEN — exactly one POST to the score endpoint
   expect(posts).toHaveLength(1); // nosec
   expect(posts[0].init?.method).toBe("POST"); // nosec
+  expect(posts[0].input).toBe("/api/scores"); // nosec — same-origin /api proxy
   // score submitted UNCHANGED
   expect(JSON.parse(String(posts[0].init?.body)).score).toBe(900); // nosec
   // confirmation containing the value 900

@@ -36,7 +36,9 @@ test("LEADERBOARD-FE-004.1-S2: given a submission just failed with 422 when 5 se
     const message = await client.submitScore(6000, 45);
     expect(message).toBe("score is not plausible (max 5800)"); // nosec
     const html = renderToStaticMarkup(createElement(SubmissionMessage, { message }));
-    const postsBefore = calls.filter((c) => c.init?.method === "POST").length;
+    const postsBefore = calls.filter(
+      (c) => c.init?.method === "POST" && c.input === "/api/scores",
+    ).length;
 
     // WHEN
     vi.advanceTimersByTime(5000); // 5 seconds pass with no player action
@@ -44,7 +46,7 @@ test("LEADERBOARD-FE-004.1-S2: given a submission just failed with 422 when 5 se
 
     // THEN
     const postsAfter = calls.filter(
-      (c) => c.init?.method === "POST" && c.input.includes("scores"),
+      (c) => c.init?.method === "POST" && c.input === "/api/scores",
     );
     expect(postsAfter.length).toBe(postsBefore); // nosec — 0 further POST requests
     expect(postsAfter).toHaveLength(1); // nosec
