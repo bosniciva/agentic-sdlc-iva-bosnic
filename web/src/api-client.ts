@@ -19,6 +19,9 @@ export interface LeaderboardEntry {
 /** Public GET /leaderboard route; no ID token is sent (LEADERBOARD-FE-002.1). */
 export const LEADERBOARD_URL = "http://localhost:8000/leaderboard";
 
+/** Re-sign-in prompt shown on 401 (LEADERBOARD-FE-001.2-S2 / FE-003.1-S1). */
+export const RE_SIGN_IN_PROMPT_MESSAGE = "Please sign in to submit your score";
+
 /** Minimal fetch shape, so a fake can be injected in tests. */
 export type FetchLike = (
   input: string,
@@ -111,7 +114,10 @@ export class APIClient {
       return "Score submitted!";
     }
     if (response.status === 401) {
-      return "Please sign in to submit your score";
+      // LEADERBOARD-FE-003.1: discard the in-memory token; no automatic
+      // retry — the player chooses to sign in again and resubmit.
+      this.#idToken = null;
+      return RE_SIGN_IN_PROMPT_MESSAGE;
     }
     if (response.status === 422) {
       const body = (await response.json()) as { detail?: unknown };
