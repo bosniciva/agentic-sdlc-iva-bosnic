@@ -103,6 +103,10 @@ def _resolve_key(token: str, config: dict, algorithm: str):
     except UnknownKeyError as exc:
         raise HTTPException(status_code=401, detail=_UNKNOWN_KEY_DETAIL) from exc
     except KeyFetchError as exc:
-        raise HTTPException(status_code=_KEY_FETCH_STATUS, detail=_KEY_FETCH_DETAIL) from exc
+        raise HTTPException(
+            status_code=_KEY_FETCH_STATUS, detail=_KEY_FETCH_DETAIL
+        ) from exc
     except Exception as exc:  # key provider must never surface as a 500
-        raise HTTPException(status_code=_KEY_FETCH_STATUS, detail=_KEY_FETCH_DETAIL) from exc
+        raise HTTPException(
+            status_code=_KEY_FETCH_STATUS, detail=_KEY_FETCH_DETAIL
+        ) from exc

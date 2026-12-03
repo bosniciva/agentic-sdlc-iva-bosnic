@@ -22,7 +22,7 @@ def _public_jwk(private_key, kid):
     return entry
 
 
-def test_leaderboard_be_001_2_s6_given_jwks_when_key_requested_then_public_key_selected_by_kid():
+def test_leaderboard_be_001_2_s6_given_jwks_when_key_requested_then_public_key_selected_by_kid():  # noqa: E501
     # GIVEN
     from pacman.key_provider import JwksKeyProvider
 
@@ -45,7 +45,7 @@ def test_leaderboard_be_001_2_s6_given_jwks_when_key_requested_then_public_key_s
     assert public_key.to_dict()["e"] == jwks_entry["e"]  # nosec B101
 
 
-def test_leaderboard_be_001_2_s7_given_multiple_keys_when_kid_matches_then_matching_key_returned():
+def test_leaderboard_be_001_2_s7_given_multiple_keys_when_kid_matches_then_matching_key_returned():  # noqa: E501
     # GIVEN
     from pacman.key_provider import JwksKeyProvider
 
@@ -126,10 +126,12 @@ def test_leaderboard_be_001_2_s8_given_unknown_kid_when_posted_then_401_no_stack
     assert "detail" in body  # nosec B101
     assert "Traceback" not in response.text  # nosec B101
     assert token not in response.text  # nosec B101
-    assert all(token not in record.getMessage() for record in caplog.records)  # nosec B101
+    assert all(
+        token not in record.getMessage() for record in caplog.records
+    )  # nosec B101
 
 
-def test_leaderboard_be_001_2_s9_given_cached_jwks_when_kid_requested_repeatedly_then_no_refetch_on_every_request():
+def test_leaderboard_be_001_2_s9_given_cached_jwks_when_kid_requested_repeatedly_then_no_refetch_on_every_request():  # noqa: E501
     # GIVEN
     from pacman.key_provider import JwksKeyProvider
 
@@ -154,7 +156,7 @@ def test_leaderboard_be_001_2_s9_given_cached_jwks_when_kid_requested_repeatedly
     assert len(calls) == 1  # nosec B101
 
 
-def test_leaderboard_be_001_2_s10_given_cache_ttl_expired_when_kid_requested_then_jwks_refetched():
+def test_leaderboard_be_001_2_s10_given_cache_ttl_expired_when_kid_requested_then_jwks_refetched():  # noqa: E501
     # GIVEN
     from pacman.key_provider import JwksKeyProvider
 
@@ -183,7 +185,7 @@ def test_leaderboard_be_001_2_s10_given_cache_ttl_expired_when_kid_requested_the
     assert len(calls) == 2  # nosec B101
 
 
-def test_leaderboard_be_001_2_s11_given_kid_not_found_when_refreshed_once_then_rotated_key_found():
+def test_leaderboard_be_001_2_s11_given_kid_not_found_when_refreshed_once_then_rotated_key_found():  # noqa: E501
     # GIVEN — cache holds the old key; the provider has since rotated to a new kid
     from pacman.key_provider import JwksKeyProvider
 
@@ -214,7 +216,7 @@ def test_leaderboard_be_001_2_s11_given_kid_not_found_when_refreshed_once_then_r
     assert len(calls) == 2  # nosec B101
 
 
-def test_leaderboard_be_001_2_s12_given_key_fetch_fails_when_posted_then_503_no_stack_trace_no_token_in_logs(
+def test_leaderboard_be_001_2_s12_given_key_fetch_fails_when_posted_then_503_no_stack_trace_no_token_in_logs(  # noqa: E501
     tmp_path, caplog
 ):
     # GIVEN
@@ -270,10 +272,12 @@ def test_leaderboard_be_001_2_s12_given_key_fetch_fails_when_posted_then_503_no_
     assert "Traceback" not in response.text  # nosec B101
     assert token not in response.text  # nosec B101
     # THEN — the token never appears in logs
-    assert all(token not in record.getMessage() for record in caplog.records)  # nosec B101
+    assert all(
+        token not in record.getMessage() for record in caplog.records
+    )  # nosec B101
 
 
-def test_leaderboard_be_001_2_s13_given_malformed_jwks_payload_when_key_requested_then_key_fetch_error():
+def test_leaderboard_be_001_2_s13_given_malformed_jwks_payload_when_key_requested_then_key_fetch_error():  # noqa: E501
     # GIVEN
     import pytest
 
@@ -291,7 +295,7 @@ def test_leaderboard_be_001_2_s13_given_malformed_jwks_payload_when_key_requeste
     assert isinstance(excinfo.value, KeyFetchError)  # nosec B101
 
 
-def test_leaderboard_be_001_2_s17_given_env_when_app_configured_then_real_jwks_provider_wired(
+def test_leaderboard_be_001_2_s17_given_env_when_app_configured_then_real_jwks_provider_wired(  # noqa: E501
     monkeypatch, tmp_path
 ):
     # GIVEN
@@ -311,5 +315,7 @@ def test_leaderboard_be_001_2_s17_given_env_when_app_configured_then_real_jwks_p
     assert isinstance(provider, JwksKeyProvider)  # nosec B101
     assert app.state.auth_config["public_key"] is None  # nosec B101
     assert provider._jwks_url == GOOGLE_JWKS_URL  # nosec B101
-    assert app.state.auth_config["issuer"] == "https://accounts.google.com"  # nosec B101
+    assert (
+        app.state.auth_config["issuer"] == "https://accounts.google.com"
+    )  # nosec B101
     assert app.state.auth_config["audience"] == "client-abc"  # nosec B101
