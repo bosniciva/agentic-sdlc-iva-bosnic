@@ -22,6 +22,15 @@ export const LEADERBOARD_URL = "http://localhost:8000/leaderboard";
 /** Re-sign-in prompt shown on 401 (LEADERBOARD-FE-001.2-S2 / FE-003.1-S1). */
 export const RE_SIGN_IN_PROMPT_MESSAGE = "Please sign in to submit your score";
 
+/** Confirmation shown after a 201 (LEADERBOARD-FE-001.2-S1 / GAMEPLAY-FE-006.1-S1). */
+export const SCORE_SUBMITTED_MESSAGE = "Score submitted!";
+
+/**
+ * Generic failure for network errors and 5xx (GAMEPLAY-STORY-006 Decision 2).
+ * No raw status, error, or token value is ever included.
+ */
+export const SUBMISSION_FAILED_MESSAGE = "submission failed, try again";
+
 /** Minimal fetch shape, so a fake can be injected in tests. */
 export type FetchLike = (
   input: string,
@@ -111,7 +120,7 @@ export class APIClient {
       return "Submission failed. Try again?";
     }
     if (response.status === 201) {
-      return "Score submitted!";
+      return SCORE_SUBMITTED_MESSAGE;
     }
     if (response.status === 401) {
       // LEADERBOARD-FE-003.1: discard the in-memory token; no automatic
