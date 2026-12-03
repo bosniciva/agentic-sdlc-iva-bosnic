@@ -10,8 +10,17 @@ import { LeaderboardScreen } from "./leaderboard-view";
 import { SubmissionPanel } from "./submission-panel";
 import { createSubmissionHandoff, type GameOverPayload } from "./submission-flow";
 import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
+import { STARTING_LIVES } from "./constants";
+import type { GameState } from "./renderer";
 
 const TILE_SIZE = 16;
+
+/** Observable in-game info mirrored into React state (not DOM-scraped). */
+interface GameInfo {
+  score: number;
+  lives: number;
+  isGameOver: boolean;
+}
 
 /** Optional injection for tests; production uses real defaults. */
 export interface AppProps {
@@ -46,6 +55,12 @@ export function App(props: AppProps = {}) {
   const [gameKey, bumpGameKey] = useReducer((n: number) => n + 1, 0);
   // GAMEPLAY-FE-008.2: bump to reload the single leaderboard (201 + new game).
   const [leaderboardVersion, bumpLeaderboard] = useReducer((n: number) => n + 1, 0);
+  // GAMEPLAY-STORY-008-S3: observable score / lives / game-over for the UI.
+  const [gameInfo, setGameInfo] = useState<GameInfo>({
+    score: 0,
+    lives: STARTING_LIVES,
+    isGameOver: initialGameOver !== null,
+  });
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -71,10 +86,25 @@ export function App(props: AppProps = {}) {
     // GAMEPLAY-STORY-005 + STORY-006: forward score + play time UNCHANGED to
     // APIClient.receiveFinalScore AND surface game over to React, once.
     const handoff = createSubmissionHandoff(apiClient, setGameOver);
+    const drawFrame = (state: GameState): void => {
+      renderer.drawFrame(state, context);
+      const next: GameInfo = {
+        score: state.score ?? 0,
+        lives: state.lives ?? STARTING_LIVES,
+        isGameOver: state.isGameOver ?? false,
+      };
+      setGameInfo((prev) =>
+        prev.score === next.score &&
+        prev.lives === next.lives &&
+        prev.isGameOver === next.isGameOver
+          ? prev
+          : next,
+      );
+    };
     engine = new GameEngine(
       maze,
       input,
-      { drawFrame: (state) => renderer.drawFrame(state, context) },
+      { drawFrame },
       scoring,
       ghostAI,
       handoff,
@@ -101,39 +131,85 @@ export function App(props: AppProps = {}) {
     };
   }, [apiClient, gameKey]);
 
+  // GAMEPLAY-FE-008.3 re-render session UI after auth changes
+  const [, bumpAuth] = useReducer((n: number) => n + 1, 0);
+  // GAMEPLAY-STORY-008-S4: sign out drops token + disables Google auto-select;
+  // does NOT modify game state or submit any score.
+  const handleSignOut = () => {
+    apiClient.signOut();
+    bumpAuth();
+  };
+
   const startNewGame = () => {
     setGameOver(null); // confirmation no longer visible (GAMEPLAY-FE-006.1-S2)
-    bumpGameKey(); // fresh score 0, 3 lives, fresh maze
-    bumpLeaderboard(); // GAMEPLAY-FE-008.2-S2: reload leaderboard, no page reload
+    // GAMEPLAY-STORY-008-S3: score 0, STARTING_LIVES=3, pellets restored,
+    // ghosts to start tiles, isGameOver=false, NO page reload.
+    setGameInfo({ score: 0, lives: STARTING_LIVES, isGameOver: false });
+    bumpGameKey(); // fresh score 0, 3 lives, fresh maze + fresh GhostAI + scoring
+    bumpLeaderboard(); // GAMEPLAY-FE-008.2-S2: reload leaderboard once
   };
 
   return (
-    <main>
-      <h1>PacMan</h1>
-      <canvas
-        ref={canvasRef}
-        id="game-canvas"
-        aria-label="game canvas"
-      />
-      <p>Use the arrow keys to move PacMan.</p>
-      {/* GAMEPLAY-STORY-006: after game over show final score + submit control */}
-      {gameOver ? (
-        <SubmissionPanel
-          key={gameKey}
+    <div className="game-wrapper">
+      <main>
+        <h1>PacMan</h1>
+        {/* GAMEPLAY-STORY-008-S4 / GAMEPLAY-FE-008.3: signed-in name + sign-out */}
+        <div className="session-bar">
+          {apiClient.isSignedIn() ? (
+            <span className="player-name">{apiClient.playerName()}</span>
+          ) : null}
+          {apiClient.isSignedIn() ? (
+            <button
+              type="button"
+              className="sign-out-btn"
+              onClick={handleSignOut}
+            >
+              Sign out
+            </button>
+          ) : null}
+        </div>
+        {/* GAMEPLAY-STORY-009: board wrapper class; canvas centered */}
+        <div
+          className="game-board"
+          data-score={gameInfo.score}
+          data-lives={gameInfo.lives}
+          data-game-over={gameOver !== null ? "true" : "false"}
+        >
+          <canvas
+            ref={canvasRef}
+            id="game-canvas"
+            aria-label="game canvas"
+          />
+        </div>
+        <p>Use the arrow keys to move PacMan.</p>
+        <p className="game-status">
+          <span className="score">{`Score ${gameInfo.score}`}</span>{" "}
+          <span className="lives">{`Lives ${gameInfo.lives}`}</span>
+        </p>
+        {/* GAMEPLAY-FE-008.2-S3 / GAMEPLAY-STORY-009: "New game" ALWAYS visible */}
+        <button type="button" className="new-game-btn" onClick={startNewGame}>
+          New game
+        </button>
+        {/* GAMEPLAY-STORY-006: after game over show final score + submit control */}
+        {gameOver ? (
+          <SubmissionPanel
+            key={gameKey}
+            client={apiClient}
+            score={gameOver.score}
+            playTimeSeconds={gameOver.playTimeSeconds}
+            onNewGame={startNewGame}
+            leaderboardUrl={LEADERBOARD_URL}
+            onLeaderboardReload={bumpLeaderboard}
+            onAuthChange={bumpAuth}
+          />
+        ) : null}
+        {/* LEADERBOARD-FE-002.2 + GAMEPLAY-STORY-008: ONE leaderboard; no token */}
+        <LeaderboardScreen
           client={apiClient}
-          score={gameOver.score}
-          playTimeSeconds={gameOver.playTimeSeconds}
-          onNewGame={startNewGame}
           leaderboardUrl={LEADERBOARD_URL}
-          onLeaderboardReload={bumpLeaderboard}
+          reloadKey={leaderboardVersion}
         />
-      ) : null}
-      {/* LEADERBOARD-FE-002.2 wiring: ranked list; no token required */}
-      <LeaderboardScreen
-        client={apiClient}
-        leaderboardUrl={LEADERBOARD_URL}
-        reloadKey={leaderboardVersion}
-      />
-    </main>
+      </main>
+    </div>
   );
 }
