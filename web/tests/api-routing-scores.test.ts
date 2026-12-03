@@ -22,7 +22,7 @@ vi.mock("../src/submission-screen", () => ({
   },
 }));
 
-import { API_BASE_URL, APIClient } from "../src/api-client";
+import { API_BASE_URL, APIClient, LEADERBOARD_URL } from "../src/api-client";
 import { SubmissionPanel } from "../src/submission-panel";
 import type { FetchCall } from "./helpers/signed-in-client";
 
@@ -46,7 +46,7 @@ test("#13-S1: given real production wiring (APIClient + SubmissionPanel as App b
       score: 900,
       playTimeSeconds: 45,
       onNewGame: () => {},
-      leaderboardUrl: `${API_BASE_URL}/leaderboard`,
+      leaderboardUrl: LEADERBOARD_URL,
     }),
   );
 

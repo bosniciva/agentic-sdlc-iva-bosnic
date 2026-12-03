@@ -19,7 +19,7 @@ export interface LeaderboardEntry {
 /**
  * Single API base URL for every browser→API call (issue #13). Same-origin
  * `/api`; Caddy (web/Caddyfile) proxies `/api/*` to `api:8000`, stripping
- * `/api`, so browser code never calls `http://localhost:8000` directly and
+ * `/api`, so browser code never calls the api service directly and
  * no CORS is needed. Injected the same way in tests as in production.
  */
 export const API_BASE_URL = "/api";
