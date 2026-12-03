@@ -16,7 +16,15 @@ export interface LeaderboardEntry {
   play_time_seconds: number;
 }
 
-/** Public GET /leaderboard route; no ID token is sent (LEADERBOARD-FE-002.1). */
+/**
+ * Single API base URL for every browser→API call (issue #13). Same-origin
+ * `/api`; Caddy (web/Caddyfile) proxies `/api/*` to `api:8000`, stripping
+ * `/api`, so browser code never calls `http://localhost:8000` directly and
+ * no CORS is needed. Injected the same way in tests as in production.
+ */
+export const API_BASE_URL = "/api";
+
+/** Public GET leaderboard route; no ID token is sent (LEADERBOARD-FE-002.1). */
 export const LEADERBOARD_URL = "http://localhost:8000/leaderboard";
 
 /** Re-sign-in prompt shown on 401 (LEADERBOARD-FE-001.2-S2 / FE-003.1-S1). */
@@ -46,6 +54,8 @@ export class APIClient {
   #idToken: string | null = null;
   #signInProvider: SignInProvider;
   #fetch: FetchLike;
+  /** Same-origin API base; every request path is derived from it. */
+  #apiBaseUrl: string;
   /**
    * Holds the final score and play time received from the engine at game
    * over (GAMEPLAY-STORY-005 Decisions rule 3).  Stored in memory only;
@@ -53,9 +63,14 @@ export class APIClient {
    */
   #pendingScore: { score: number; playTimeSeconds: number } | null = null;
 
-  constructor(signInProvider: SignInProvider, fetchImpl?: FetchLike) {
+  constructor(
+    signInProvider: SignInProvider,
+    fetchImpl?: FetchLike,
+    apiBaseUrl: string = API_BASE_URL,
+  ) {
     this.#signInProvider = signInProvider;
     this.#fetch = fetchImpl ?? (globalThis.fetch as FetchLike);
+    this.#apiBaseUrl = apiBaseUrl;
   }
 
   /** Completes sign-in via the provider and keeps the token in memory. */
@@ -106,7 +121,7 @@ export class APIClient {
   ): Promise<string> {
     let response: Awaited<ReturnType<FetchLike>>;
     try {
-      response = await this.#fetch("/scores", {
+      response = await this.#fetch(`${this.#apiBaseUrl}/scores`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

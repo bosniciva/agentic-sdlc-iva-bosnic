@@ -27,7 +27,7 @@ test("LEADERBOARD-FE-004.1-S1: given a submission with score 6000 was sent and t
   expect(calls).toHaveLength(1); // nosec
 });
 
-test("LEADERBOARD-FE-004.1-S2: given a submission just failed with 422 when 5 seconds pass with no player action then 0 further POST requests to http://localhost:8000/scores have been made and the rejection message remains visible", async () => {
+test("LEADERBOARD-FE-004.1-S2: given a submission just failed with 422 when 5 seconds pass with no player action then 0 further POST requests to /api/scores have been made and the rejection message remains visible", async () => {
   // GIVEN
   vi.useFakeTimers();
   try {

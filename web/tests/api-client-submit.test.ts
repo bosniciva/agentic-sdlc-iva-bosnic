@@ -18,7 +18,7 @@ test("LEADERBOARD-FE-001.2-S1: given a signed-in player when submitScore receive
 
   expect(calls).toHaveLength(1); // nosec
   const { input, init } = calls[0];
-  expect(input).toBe("/scores"); // nosec
+  expect(input).toBe("/api/scores"); // nosec — same-origin, Caddy /api proxy strips /api
   expect(init?.method).toBe("POST"); // nosec
   expect(init?.headers).toEqual({
     "Content-Type": "application/json",

@@ -47,7 +47,7 @@ function runToGameOver(
   engine.tick(); // detect game over + hand off exactly once
 }
 
-test("GAMEPLAY-STORY-006-S1: given a game has ended with final score 900 and play time 45 seconds, player signed in, api answers 201 on http://localhost:8000/scores when the player activates the submit control once then exactly one POST is sent, a confirmation containing 900 is shown, and a control opens the leaderboard view", async () => {
+test("GAMEPLAY-STORY-006-S1: given a game has ended with final score 900 and play time 45 seconds, player signed in, api answers 201 on same-origin /api/scores when the player activates the submit control once then exactly one POST is sent, a confirmation containing 900 is shown, and a control opens the leaderboard view", async () => {
   // GIVEN — real APIClient signed in; api 201; record POSTs; game ended score 900
   const posts: { input: string; init: RequestInit | undefined }[] = [];
   const apiClient = new APIClient(

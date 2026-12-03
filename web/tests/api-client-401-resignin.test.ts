@@ -29,7 +29,7 @@ test("LEADERBOARD-FE-003.1-S1: given a signed-in player whose submission was mad
   expect(calls).toHaveLength(1); // nosec
 });
 
-test("LEADERBOARD-FE-003.1-S2: given a submission just failed with 401 when 5 seconds pass with no player action then 0 further POST requests to http://localhost:8000/scores have been made and the prompt remains visible", async () => {
+test("LEADERBOARD-FE-003.1-S2: given a submission just failed with 401 when 5 seconds pass with no player action then 0 further POST requests to /api/scores have been made and the prompt remains visible", async () => {
   // GIVEN
   vi.useFakeTimers();
   try {
@@ -47,7 +47,7 @@ test("LEADERBOARD-FE-003.1-S2: given a submission just failed with 401 when 5 se
 
     // THEN
     const posts = calls.filter(
-      (c) => c.init?.method === "POST" && c.input === "/scores",
+      (c) => c.init?.method === "POST" && c.input === "/api/scores",
     );
     expect(posts).toHaveLength(1); // nosec — 0 further POST requests
     expect(client.isSignedIn()).toBe(false); // nosec
@@ -84,7 +84,7 @@ test("LEADERBOARD-FE-003.1-S3: given a submission failed with 401 and re-sign-in
   const confirmation = await client.submitScore(200, 45); // confirms resubmission
 
   // THEN
-  const posts = calls.filter((c) => c.init?.method === "POST" && c.input === "/scores");
+  const posts = calls.filter((c) => c.init?.method === "POST" && c.input === "/api/scores");
   expect(posts).toHaveLength(2); // nosec — exactly one resubmission POST added
   // same score and play time posted once with the fresh token
   expect(posts[1].init?.body).toBe(JSON.stringify({ score: 200, play_time_seconds: 45 })); // nosec

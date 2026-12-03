@@ -6,7 +6,7 @@ import { APIClient } from "../src/api-client";
 import { SubmissionMessage } from "../src/submission-message";
 import type { FetchCall } from "./helpers/signed-in-client";
 
-test("LEADERBOARD-STORY-003-S1: given api running with fake identity provider, player's in-memory token expired, final score and play time exist (GAMEPLAY-STORY-005) when the API Client POSTs http://localhost:8000/scores with the expired token then 401 with a detail field, token discarded isSignedIn() false, SPA shows re-sign-in prompt, submission not retried automatically", async () => {
+test("LEADERBOARD-STORY-003-S1: given api running with fake identity provider, player's in-memory token expired, final score and play time exist (GAMEPLAY-STORY-005) when the API Client POSTs /api/scores with the expired token then 401 with a detail field, token discarded isSignedIn() false, SPA shows re-sign-in prompt, submission not retried automatically", async () => {
   // GIVEN
   vi.useFakeTimers();
   try {
@@ -31,7 +31,7 @@ test("LEADERBOARD-STORY-003-S1: given api running with fake identity provider, p
     // THEN
     const posts = calls.filter((c) => c.init?.method === "POST");
     expect(posts).toHaveLength(1); // nosec
-    expect(posts[0].input).toBe("/scores"); // nosec — POST to score endpoint
+    expect(posts[0].input).toBe("/api/scores"); // nosec — POST to same-origin score endpoint
     expect(new Headers(posts[0].init?.headers).get("Authorization")).toBe("Bearer expired-id-token"); // nosec
     // token value never persisted anywhere and never rendered
     expect(JSON.stringify(calls)).toContain("expired-id-token"); // nosec — only in Authorization header
