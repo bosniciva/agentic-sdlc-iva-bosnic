@@ -127,3 +127,28 @@ def test_leaderboard_be_001_2_s8_given_unknown_kid_when_posted_then_401_no_stack
     assert "Traceback" not in response.text  # nosec B101
     assert token not in response.text  # nosec B101
     assert all(token not in record.getMessage() for record in caplog.records)  # nosec B101
+
+
+def test_leaderboard_be_001_2_s9_given_cached_jwks_when_kid_requested_repeatedly_then_no_refetch_on_every_request():
+    # GIVEN
+    from pacman.key_provider import JwksKeyProvider
+
+    private_key = _generate_keypair()
+    entry = _public_jwk(private_key, kid="kid-1")
+    calls = []
+
+    def fake_fetch(url):
+        calls.append(url)
+        return {"keys": [entry]}
+
+    provider = JwksKeyProvider(
+        fetch=fake_fetch, jwks_url=GOOGLE_JWKS_URL, time_fn=lambda: 1000.0
+    )
+
+    # WHEN
+    provider.get_public_key("kid-1")
+    provider.get_public_key("kid-1")
+    provider.get_public_key("kid-1")
+
+    # THEN
+    assert len(calls) == 1  # nosec B101
