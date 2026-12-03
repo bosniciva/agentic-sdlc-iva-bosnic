@@ -46,7 +46,26 @@ export interface HandoffTarget {
 
 /** What the engine asks the Ghost AI each frame (GAMEPLAY-FE-003.1). */
 export interface GhostSource {
+  /**
+   * Primary movement API (GAMEPLAY-FE-007.2): BFS pathing with release
+   * delays, box-exit routing, personality targets, no-reverse, and
+   * frightened half-speed.  The engine passes the current frame number so
+   * the AI can gate release and frightened half-speed on it.
+   * Optional so that existing stub tests that only implement nextMove
+   * continue to compile and run.
+   */
+  nextStep?(ghost: Tile, ghostIndex: number, frame: number): Tile;
+  /**
+   * Legacy movement API — used by existing stub tests that pre-date
+   * FE-007.  The engine falls back to this when nextStep is absent.
+   */
   nextMove(ghost: Tile, ghostIndex?: number): Tile;
+  /**
+   * Resolve same-tile conflicts after all ghosts have computed their
+   * next steps (GAMEPLAY-FE-007.2-S5 / Decision 8).  Optional so stubs
+   * do not need to implement it.
+   */
+  resolveConflicts?(currentTiles: Tile[], nextSteps: Tile[]): Tile[];
   /** Mark all ghosts as vulnerable (power pellet collected). */
   makeVulnerable?(ghosts: Tile | readonly Tile[]): void;
   /** Clear vulnerability for one ghost by its index. */
@@ -188,9 +207,18 @@ export class GameEngine {
     }
 
     const before = this.#pacman;
-    const ghostMoves = this.#ghostAI
-      ? this.#ghosts.map((ghost, i) => this.#ghostAI!.nextMove(ghost, i))
+    const rawMoves = this.#ghostAI
+      ? this.#ghosts.map((ghost, i) =>
+          this.#ghostAI!.nextStep
+            ? this.#ghostAI!.nextStep(ghost, i, this.#frames)
+            : this.#ghostAI!.nextMove(ghost, i),
+        )
       : this.#ghosts;
+
+    // Resolve same-tile conflicts: lower-index ghost wins (Decision 8).
+    const ghostMoves = this.#ghostAI?.resolveConflicts
+      ? this.#ghostAI.resolveConflicts(this.#ghosts, rawMoves)
+      : rawMoves;
 
     this.#movePacman();
 
