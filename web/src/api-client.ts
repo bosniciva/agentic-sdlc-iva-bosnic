@@ -69,7 +69,11 @@ export class APIClient {
     apiBaseUrl: string = API_BASE_URL,
   ) {
     this.#signInProvider = signInProvider;
-    this.#fetch = fetchImpl ?? (globalThis.fetch as FetchLike);
+    // Default to native fetch BOUND to the global: called later as
+    // `this.#fetch(...)`, an unbound native would receive `this = APIClient`
+    // and the browser throws `TypeError ... [Illegal invocation]` (issue #13).
+    // An injected `fetchImpl` is used as-is (fakes/arrows need no binding).
+    this.#fetch = fetchImpl ?? globalThis.fetch.bind(globalThis);
     this.#apiBaseUrl = apiBaseUrl;
   }
 
