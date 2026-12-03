@@ -115,9 +115,9 @@ export class APIClient {
         body: JSON.stringify({ score, play_time_seconds: playTimeSeconds }),
       });
     } catch {
-      // Network failure: no response at all. Offer a retry; never surface
-      // the raw error, error object, or stack trace.
-      return "Submission failed. Try again?";
+      // Network failure: no response at all. One generic message
+      // (GAMEPLAY-STORY-006 Decision 2); never surface raw error/token.
+      return SUBMISSION_FAILED_MESSAGE;
     }
     if (response.status === 201) {
       return SCORE_SUBMITTED_MESSAGE;

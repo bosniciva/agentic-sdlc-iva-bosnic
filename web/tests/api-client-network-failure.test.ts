@@ -13,7 +13,7 @@ test("LEADERBOARD-FE-001.2-S4: given a signed-in player when the submission netw
   const message = await client.submitScore(200, 45);
 
   // THEN
-  expect(message).toBe("Submission failed. Try again?"); // nosec
+  expect(message).toBe("submission failed, try again"); // nosec — GAMEPLAY-STORY-006 Decision 2 exact text
   expect(message).not.toContain("Failed to fetch"); // nosec
   expect(message).not.toContain("Error"); // nosec
   expect(message).not.toContain("\n"); // nosec — no multi-line stack trace

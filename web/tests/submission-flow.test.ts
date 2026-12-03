@@ -160,3 +160,28 @@ test("GAMEPLAY-FE-006.3-S2 + no double submission: given the POST completed with
   );
   expect(html).toContain("Score submitted!"); // nosec
 });
+
+test("GAMEPLAY-STORY-006-S2 / GAMEPLAY-FE-006.2-S2: given the api container is stopped when submit is activated and the POST fails with a network error then 'submission failed, try again' is shown, no crash occurs, no token appears in the message, and the submit control is re-enabled", async () => {
+  // GIVEN — api stopped: injected fetch rejects (connection refused); signed in
+  const provider = { signIn: async () => "secret-id-token-xyz" };
+  const fakeFetch = async (): Promise<never> => { throw new Error("connect ECONNREFUSED"); };
+  const client = new APIClient(provider, fakeFetch);
+  await client.signIn();
+  const flow = new SubmissionFlow(client, 900, 45);
+
+  // WHEN — activating submit must not throw / no crash
+  await flow.activateSubmit();
+  const snap = flow.snapshot();
+  const html = renderToStaticMarkup(
+    createElement(SubmissionScreen, { ...snap, onSubmit: () => {} }),
+  );
+
+  // THEN — exact generic message, no raw error, no token, re-enabled, not submitted
+  expect(snap.message).toBe("submission failed, try again"); // nosec — exact text
+  expect(html).toContain("submission failed, try again"); // nosec
+  expect(snap.disabled).toBe(false); // nosec — submit control re-enabled
+  expect(snap.submitted).toBe(false); // nosec
+  expect(snap.message).not.toContain("ECONNREFUSED"); // nosec — no raw error
+  expect(snap.message).not.toContain("secret-id-token-xyz"); // nosec — no token in message
+  expect(html).not.toContain("secret-id-token-xyz"); // nosec — no token rendered
+});
