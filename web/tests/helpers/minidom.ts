@@ -365,7 +365,7 @@ export interface MiniEvent {
 }
 
 export function makeEvent(type: string, target: MiniNode | null = null): MiniEvent {
-  return {
+  const event = {
     type,
     target,
     currentTarget: null,
@@ -381,7 +381,10 @@ export function makeEvent(type: string, target: MiniNode | null = null): MiniEve
     persist() {},
     isDefaultPrevented() { return this.defaultPrevented; },
     isPropagationStopped() { return this.cancelBubble; },
+    // React DOM `invokeGuardedCallbackDev` uses document.createEvent + initEvent
+    initEvent(t: string, _bubbles?: boolean, _cancelable?: boolean) { event.type = t; },
   };
+  return event;
 }
 
 /** Serialize a node tree back to HTML (for assertions). */
@@ -415,6 +418,14 @@ export function installMiniDom(): MiniDocument {
   if (!("navigator" in globalThis)) g.navigator = { userAgent: "minidom" };
   document.defaultView = globalThis;
   (globalThis as { getSelection?: () => null }).getSelection = () => null;
+  // window === globalThis; React + InputHandler need EventTarget methods
+  g.addEventListener ??= () => {};
+  g.removeEventListener ??= () => {};
+  g.dispatchEvent ??= () => true;
+  // React DOM invokes callbacks via a synthetic event needing initEvent
+  g.requestAnimationFrame ??= () => 0; // don't auto-run the game loop in tests
+  g.cancelAnimationFrame ??= () => {};
+  g.performance ??= { now: () => 0 };
   for (const name of GLOBAL_CLASSES) {
     if (!(name in globalThis)) g[name] = class {};
   }
