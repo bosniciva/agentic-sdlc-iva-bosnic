@@ -8,13 +8,44 @@
  * already left, ghost 1 has just reached the door (the door counts as
  * outside the house interior, rows 13-15), ghosts 2 and 3 still wait.
  */
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { GameEngine } from "../src/game-engine";
 import { GhostAI, GHOST_RELEASE_FRAMES } from "../src/ghost-ai";
 import { Maze } from "../src/maze";
+import { Renderer } from "../src/renderer";
 import { Scoring } from "../src/scoring";
 import { fakeInput } from "./helpers/engine-deps";
 import type { Tile } from "../src/maze";
+
+const VULNERABLE_COLOR = "#2121ff";
+const GHOST_COLOR = "#ff2121";
+
+function makeCtx() {
+  const calls: { style: unknown; type: string }[] = [];
+  let currentStyle: unknown = "";
+  return {
+    get fillStyle() { return currentStyle; },
+    set fillStyle(v: unknown) { currentStyle = v; },
+    fillRect: vi.fn().mockImplementation(() => {
+      calls.push({ style: currentStyle, type: "fillRect" });
+    }),
+    fillText: vi.fn(),
+    beginPath: vi.fn(),
+    arc: vi.fn(),
+    fill: vi.fn(),
+    calls,
+  };
+}
+
+function ghostFillStyles(ctx: ReturnType<typeof makeCtx>): unknown[] {
+  return ctx.calls
+    .filter(
+      (c) =>
+        c.type === "fillRect" &&
+        (c.style === VULNERABLE_COLOR || c.style === GHOST_COLOR),
+    )
+    .map((c) => c.style);
+}
 
 const BOX_INTERIOR_TOP_ROW = 13;
 
@@ -56,5 +87,61 @@ describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 31 frames", () => {
     // THEN — no two ghosts share a tile at the end of frame 31
     const keys = tiles.map((t) => `${t.row},${t.col}`);
     expect(new Set(keys).size).toBe(tiles.length); // nosec B101
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GAMEPLAY-STORY-007-S2
+// Frame convention: the engine increments its counter before moving PacMan,
+// so a pellet on PacMan's next tile is collected on frame 1 and the window
+// ends at frame 1 + 360 = 361 (powerPelletFrame + 360).
+// The wall at column 6 keeps the frightened ghosts away from PacMan; an eaten
+// ghost would clear its own vulnerability and break this check.
+// Row: # P o . . . # G G G G #
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GAMEPLAY-STORY-007-S2: vulnerable ghosts turn red when the window ends", () => {
+  test("given a power pellet collected and no ghost eaten when the window ends then the renderer draws every ghost red and no ghost blue for 10 more frames", () => {
+    // GIVEN
+    const maze = new Maze(["#Po...#GGGG#"]);
+    const scoring = new Scoring();
+    const renderer = new Renderer();
+    const ctx = makeCtx();
+    let engine: GameEngine;
+    const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
+
+    engine = new GameEngine(
+      maze,
+      fakeInput("right"),
+      { drawFrame: (state) => renderer.drawFrame(state, ctx) },
+      scoring,
+      ghostAI,
+    );
+
+    // tick 1 — PacMan collects the power pellet; all four ghosts vulnerable.
+    engine.tick();
+    expect([0, 1, 2, 3].every((i) => ghostAI.isVulnerableByIndex(i))).toBe(true); // nosec precondition
+
+    // Run to frame 360: still inside the window.
+    for (let frame = 2; frame <= 360; frame++) engine.tick();
+    expect(ghostFillStyles(ctx).every((style) => style === VULNERABLE_COLOR)).toBe(true); // nosec precondition
+    expect(ghostFillStyles(ctx)).toHaveLength(4 * 360); // nosec precondition
+
+    // WHEN — frame 361 ends the window and the Renderer draws it
+    ctx.calls.length = 0;
+    engine.tick();
+
+    // THEN — all four ghosts are red in that frame
+    const endStyles = ghostFillStyles(ctx);
+    expect(endStyles).toHaveLength(4); // nosec B101
+    expect(endStyles.every((style) => style === GHOST_COLOR)).toBe(true); // nosec B101
+
+    // WHEN — 10 further frames run
+    ctx.calls.length = 0;
+    for (let frame = 0; frame < 10; frame++) engine.tick();
+
+    // THEN — no ghost is drawn blue in any of them
+    const laterStyles = ghostFillStyles(ctx);
+    expect(laterStyles).toHaveLength(4 * 10); // nosec B101
+    expect(laterStyles.some((style) => style === VULNERABLE_COLOR)).toBe(false); // nosec B101
   });
 });
