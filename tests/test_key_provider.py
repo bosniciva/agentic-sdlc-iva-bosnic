@@ -212,3 +212,62 @@ def test_leaderboard_be_001_2_s11_given_kid_not_found_when_refreshed_once_then_r
     assert public_key.to_dict()["n"] == new_entry["n"]  # nosec B101
     provider.get_public_key("new-kid")
     assert len(calls) == 2  # nosec B101
+
+
+def test_leaderboard_be_001_2_s12_given_key_fetch_fails_when_posted_then_503_no_stack_trace_no_token_in_logs(
+    tmp_path, caplog
+):
+    # GIVEN
+    import logging
+    import time as _time
+
+    from fastapi.testclient import TestClient
+    from jose import jwt as _jwt
+
+    from pacman.app import app
+    from pacman.key_provider import JwksKeyProvider
+    from pacman.repository import Repository
+
+    signing_key = _generate_keypair()
+
+    def failing_fetch(url):
+        raise OSError("network unreachable")
+
+    provider = JwksKeyProvider(fetch=failing_fetch, jwks_url=GOOGLE_JWKS_URL)
+    app.state.auth_config = {
+        "public_key": None,
+        "algorithm": "RS256",
+        "audience": "client-id",
+        "issuer": "https://accounts.google.com",
+        "key_provider": provider,
+    }
+    app.state.repository = Repository(str(tmp_path / "key-fetch-fail.db"))
+
+    now = int(_time.time())
+    token = _jwt.encode(
+        {
+            "sub": "sub-123",
+            "name": "Alice",
+            "iss": "https://accounts.google.com",
+            "aud": "client-id",
+            "iat": now,
+            "exp": now + 3600,
+        },
+        signing_key,
+        algorithm="RS256",
+        headers={"kid": "kid-1"},
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    with caplog.at_level(logging.DEBUG):
+        response = TestClient(app, raise_server_exceptions=False).post(
+            "/scores", json={"score": 100, "play_time_seconds": 30}, headers=headers
+        )
+
+    # THEN — 503, never a 500 with a traceback
+    assert response.status_code == 503  # nosec B101
+    assert "Traceback" not in response.text  # nosec B101
+    assert token not in response.text  # nosec B101
+    # THEN — the token never appears in logs
+    assert all(token not in record.getMessage() for record in caplog.records)  # nosec B101
