@@ -185,3 +185,27 @@ test("GAMEPLAY-STORY-006-S2 / GAMEPLAY-FE-006.2-S2: given the api container is s
   expect(snap.message).not.toContain("secret-id-token-xyz"); // nosec — no token in message
   expect(html).not.toContain("secret-id-token-xyz"); // nosec — no token rendered
 });
+
+test("GAMEPLAY-FE-006.2-S1: given the POST returned HTTP 500 with an empty body when the result view renders then it shows 'submission failed, try again', no raw status code or stack trace is shown, and the submit control is re-enabled", async () => {
+  // GIVEN — real APIClient signed in; api answers 500 with empty body
+  const provider = { signIn: async () => "secret-id-token-xyz" };
+  const fakeFetch = async () => ({ status: 500, json: async () => ({}) });
+  const client = new APIClient(provider, fakeFetch);
+  await client.signIn();
+  const flow = new SubmissionFlow(client, 900, 45);
+
+  // WHEN — no uncaught exception
+  await flow.activateSubmit();
+  const snap = flow.snapshot();
+  const html = renderToStaticMarkup(
+    createElement(SubmissionScreen, { ...snap, onSubmit: () => {} }),
+  );
+
+  // THEN — exact generic message, no raw status, re-enabled
+  expect(snap.message).toBe("submission failed, try again"); // nosec
+  expect(html).toContain("submission failed, try again"); // nosec
+  expect(html).not.toContain("500"); // nosec — no raw status code
+  expect(html.toLowerCase()).not.toContain("stack"); // nosec — no stack trace
+  expect(html).not.toContain("secret-id-token-xyz"); // nosec
+  expect(snap.disabled).toBe(false); // nosec — re-enabled
+});
