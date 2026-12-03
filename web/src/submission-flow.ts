@@ -4,6 +4,7 @@ import {
   SUBMISSION_FAILED_MESSAGE,
   type APIClient,
 } from "./api-client";
+import type { HandoffTarget } from "./game-engine";
 import type { SubmissionStatus, SubmissionView } from "./submission-screen";
 
 /**
@@ -146,4 +147,28 @@ export class SubmissionFlow {
       this.#status = "rejected"; // 422 rejection; no auto retry
     }
   }
+}
+
+/** Game-over payload handed over by the engine (GAMEPLAY-STORY-005). */
+export interface GameOverPayload {
+  score: number;
+  playTimeSeconds: number;
+}
+
+/**
+ * GAMEPLAY-STORY-006 wiring: build a `HandoffTarget` for `GameEngine` that
+ * forwards score + play time UNCHANGED to `APIClient.receiveFinalScore`
+ * (pending score; no network) AND notifies the UI exactly once.
+ * Reuses existing pieces; no duplicated submission logic.
+ */
+export function createSubmissionHandoff(
+  apiClient: { receiveFinalScore(score: number, playTimeSeconds: number): void },
+  onGameOver: (payload: GameOverPayload) => void,
+): HandoffTarget {
+  return {
+    receiveFinalScore(score: number, playTimeSeconds: number): void {
+      apiClient.receiveFinalScore(score, playTimeSeconds);
+      onGameOver({ score, playTimeSeconds });
+    },
+  };
 }
