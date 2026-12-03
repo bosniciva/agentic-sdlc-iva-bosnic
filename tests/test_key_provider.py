@@ -283,9 +283,12 @@ def test_leaderboard_be_001_2_s13_given_malformed_jwks_payload_when_key_requeste
         fetch=lambda url: {"keys": "not-a-list"}, jwks_url=GOOGLE_JWKS_URL
     )
 
-    # WHEN / THEN
-    with pytest.raises(KeyFetchError):  # nosec B101
+    # WHEN
+    with pytest.raises(KeyFetchError) as excinfo:  # nosec B101
         provider.get_public_key("kid-1")
+
+    # THEN
+    assert isinstance(excinfo.value, KeyFetchError)  # nosec B101
 
 
 def test_leaderboard_be_001_2_s17_given_env_when_app_configured_then_real_jwks_provider_wired(
