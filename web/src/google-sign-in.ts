@@ -12,6 +12,128 @@ export const GOOGLE_IDENTITY_SCRIPT_URL = "https://accounts.google.com/gsi/clien
  */
 export const GOOGLE_CLIENT_ID_ENV = "VITE_GOOGLE_CLIENT_ID";
 
+
+/** GIS `CredentialResponse`. `credential` is the base64 JWT ID token (not an access token). */
+export interface GoogleCredentialResponse {
+  credential?: string;
+  select_by?: string;
+  clientId?: string;
+  state?: string;
+  /** Signals user cancelled / dismissed / skipped (tolerated; rejects). */
+  cancelled?: boolean;
+  dismissed?: boolean;
+  skipped?: boolean;
+}
+
+/** GIS `GsiButtonConfiguration` (subset; no @types, no new dependency). */
+export interface GsiButtonConfiguration {
+  type?: string;
+  theme?: string;
+  size?: string;
+  text?: string;
+  shape?: string;
+  logo_alignment?: string;
+  width?: number;
+  locale?: string;
+  click_listener?: () => void;
+  state?: string;
+}
+
+/** GIS `IdConfiguration` (subset). `ux_mode:"popup"` per OQ-001; callback-only with JS API. */
+export interface GoogleIdConfiguration {
+  client_id: string;
+  callback: (response: GoogleCredentialResponse) => void;
+  ux_mode?: "popup" | "redirect";
+  auto_select?: boolean;
+  cancel_on_tap_outside?: boolean;
+  nonce?: string;
+  context?: string;
+  itp_support?: boolean;
+  use_fedcm_for_prompt?: boolean;
+}
+
+/** `google.accounts.id`. */
+export interface GoogleAccountsId {
+  initialize(config: GoogleIdConfiguration): void;
+  renderButton(parent: HTMLElement, options: GsiButtonConfiguration): void;
+  prompt(listener?: (notification: unknown) => void): void;
+  cancel(): void;
+}
+
+/** `google.accounts`. */
+export interface GoogleAccounts {
+  id: GoogleAccountsId;
+}
+
+/** Window-ish shape so a fake `window.google.accounts` can be injected in tests. */
+export interface GoogleSignInWindow {
+  google?: { accounts?: GoogleAccounts };
+  document?: Document;
+}
+
+/** Module-level singleton promise: inject the GIS script at most once. */
+let gisScriptPromise: Promise<void> | null = null;
+
+function currentWindow(win?: GoogleSignInWindow): GoogleSignInWindow {
+  if (win) return win;
+  const g = globalThis as { window?: GoogleSignInWindow } & GoogleSignInWindow;
+  return g.window ?? g;
+}
+
+function currentDocument(win: GoogleSignInWindow): Document | undefined {
+  return win.document ?? (globalThis as { document?: Document }).document;
+}
+
+/**
+ * Loads Google Identity Services `https://accounts.google.com/gsi/client`
+ * ONCE (idempotent): if `google.accounts.id` is already present, resolves
+ * immediately; if a script tag already exists / injection is in flight,
+ * reuses it; resolves on `load`, rejects on `error`. Injects no secret.
+ * (GAMEPLAY-STORY-006 / OQ-001 pop-up.)
+ */
+export function loadGoogleIdentityScript(
+  win?: GoogleSignInWindow,
+): Promise<void> {
+  const target = currentWindow(win);
+  if (target.google?.accounts?.id) {
+    return Promise.resolve();
+  }
+  if (gisScriptPromise) {
+    return gisScriptPromise;
+  }
+  const doc = currentDocument(target);
+  if (!doc) {
+    return Promise.reject(
+      new GoogleSignInNotConfiguredError(
+        "Google Sign-In cannot load: no DOM document available",
+      ),
+    );
+  }
+  gisScriptPromise = new Promise<void>((resolve, reject) => {
+    let script = doc.querySelector<HTMLScriptElement>(
+      `script[src="${GOOGLE_IDENTITY_SCRIPT_URL}"]`,
+    );
+    if (!script) {
+      script = doc.createElement("script");
+      script.src = GOOGLE_IDENTITY_SCRIPT_URL;
+      script.async = true;
+      (doc.head ?? doc.body).appendChild(script);
+    }
+    script.addEventListener("load", () => resolve());
+    script.addEventListener("error", () => {
+      gisScriptPromise = null; // allow retry
+      reject(
+        new GoogleSignInNotConfiguredError(
+          `Failed to load Google Identity Services script ${GOOGLE_IDENTITY_SCRIPT_URL}`,
+        ),
+      );
+    });
+    // already-injected + already-loaded
+    if (target.google?.accounts?.id) resolve();
+  });
+  return gisScriptPromise;
+}
+
 /** Raised when real Google Sign-In cannot run; never returns a fake token. */
 export class GoogleSignInNotConfiguredError extends Error {
   constructor(message: string) {
