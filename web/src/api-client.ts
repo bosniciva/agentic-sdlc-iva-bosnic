@@ -8,6 +8,17 @@ export interface SignInProvider {
   signIn(): Promise<string>;
 }
 
+/** One ranked leaderboard entry (LEADERBOARD-STORY-002 Decisions rule 3). */
+export interface LeaderboardEntry {
+  rank: number;
+  display_name: string;
+  score: number;
+  play_time_seconds: number;
+}
+
+/** Public GET /leaderboard route; no ID token is sent (LEADERBOARD-FE-002.1). */
+export const LEADERBOARD_URL = "http://localhost:8000/leaderboard";
+
 /** Minimal fetch shape, so a fake can be injected in tests. */
 export type FetchLike = (
   input: string,
@@ -58,6 +69,19 @@ export class APIClient {
   /** The pending final score, or null if not yet received. */
   pendingScore(): { score: number; playTimeSeconds: number } | null {
     return this.#pendingScore;
+  }
+
+  /**
+   * Fetches the ranked leaderboard (LEADERBOARD-FE-002.1-S1). Public: no
+   * ID token is sent and no sign-in flow is triggered. Resolves with the
+   * ranked entries; rejects on network failure or non-200 status.
+   */
+  async loadLeaderboard(url: string = LEADERBOARD_URL): Promise<LeaderboardEntry[]> {
+    const response = await this.#fetch(url, { method: "GET" });
+    if (response.status !== 200) {
+      throw new Error(`Could not load leaderboard (status ${response.status})`);
+    }
+    return (await response.json()) as LeaderboardEntry[];
   }
 
   /**
