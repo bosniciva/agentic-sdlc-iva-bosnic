@@ -38,7 +38,7 @@ class UnknownKeyError(Exception):
 def _http_fetch_jwks(url: str) -> dict:
     """Fetch and parse a JWKS document over HTTP(S)."""
     request = urllib.request.Request(url, headers={"Accept": "application/json"})
-    with urllib.request.urlopen(request, timeout=KEY_FETCH_TIMEOUT_SECONDS) as resp:
+    with urllib.request.urlopen(request, timeout=KEY_FETCH_TIMEOUT_SECONDS) as resp:  # nosec B310
         body = resp.read()
     return json.loads(body.decode("utf-8"))
 

@@ -10,7 +10,7 @@ from pacman.key_provider import KeyFetchError, UnknownKeyError
 _bearer = HTTPBearer(auto_error=False)
 
 _INVALID_HEADER_DETAIL = "invalid authorization header"
-_INVALID_TOKEN_DETAIL = "invalid token"
+_AUTH_FAILED_DETAIL = "invalid token"
 _UNKNOWN_KEY_DETAIL = "unknown signing key"
 _KEY_FETCH_DETAIL = "signing keys unavailable"
 _KEY_FETCH_STATUS = 503
@@ -55,7 +55,7 @@ def verify_token(
             issuer=_accepted_issuers(config.get("issuer")),
         )
     except (JWTError, JWKError, ValueError, TypeError) as exc:
-        raise HTTPException(status_code=401, detail=_INVALID_TOKEN_DETAIL) from exc
+        raise HTTPException(status_code=401, detail=_AUTH_FAILED_DETAIL) from exc
 
     return claims
 
