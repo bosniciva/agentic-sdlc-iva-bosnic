@@ -271,3 +271,18 @@ def test_leaderboard_be_001_2_s12_given_key_fetch_fails_when_posted_then_503_no_
     assert token not in response.text  # nosec B101
     # THEN — the token never appears in logs
     assert all(token not in record.getMessage() for record in caplog.records)  # nosec B101
+
+
+def test_leaderboard_be_001_2_s13_given_malformed_jwks_payload_when_key_requested_then_key_fetch_error():
+    # GIVEN
+    import pytest
+
+    from pacman.key_provider import JwksKeyProvider, KeyFetchError
+
+    provider = JwksKeyProvider(
+        fetch=lambda url: {"keys": "not-a-list"}, jwks_url=GOOGLE_JWKS_URL
+    )
+
+    # WHEN / THEN
+    with pytest.raises(KeyFetchError):  # nosec B101
+        provider.get_public_key("kid-1")
