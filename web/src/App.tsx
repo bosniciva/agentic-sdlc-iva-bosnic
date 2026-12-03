@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { Maze } from "./maze";
 import { InputHandler } from "./input-handler";
 import { Renderer } from "./renderer";
@@ -7,16 +7,33 @@ import { Scoring } from "./scoring";
 import { GhostAI } from "./ghost-ai";
 import { APIClient } from "./api-client";
 import { LeaderboardScreen } from "./leaderboard-view";
+import { SubmissionPanel } from "./submission-panel";
+import { createSubmissionHandoff, type GameOverPayload } from "./submission-flow";
+import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
 
 const TILE_SIZE = 16;
-
-/** Minimal no-op sign-in provider used until GAMEPLAY-STORY-006 wires sign-in. */
-const noopSignIn = { signIn: () => Promise.resolve("") };
+/** Same-origin leaderboard route proxied to the API (LEADERBOARD-FE-002.2). */
+const LEADERBOARD_URL = "/api/leaderboard";
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  // LEADERBOARD-FE-002.2: one API client; leaderboard needs no sign-in.
-  const [apiClient] = useState(() => new APIClient(noopSignIn));
+  // LEADERBOARD-FE-002.2 + GAMEPLAY-STORY-006: one API client; leaderboard
+  // needs no sign-in. Real Google Sign-In provider (OQ-001 pop-up); NO fake
+  // token. Client ID from env; nothing secret is hardcoded. See
+  // GoogleSignInProvider for what is still missing.
+  const [apiClient] = useState(
+    () =>
+      new APIClient(
+        new GoogleSignInProvider(
+          (import.meta.env[GOOGLE_CLIENT_ID_ENV] as string | undefined) ?? "",
+        ),
+      ),
+  );
+
+  // GAMEPLAY-STORY-005 handoff -> GAMEPLAY-STORY-006 submission UI.
+  const [gameOver, setGameOver] = useState<GameOverPayload | null>(null);
+  // GAMEPLAY-FE-006.1-S2: new game restarts engine + scoring + maze.
+  const [gameKey, bumpGameKey] = useReducer((n: number) => n + 1, 0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -39,13 +56,16 @@ export function App() {
     // the Ghost AI chases PacMan, so it reads his tile from the engine
     let engine: GameEngine;
     const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
+    // GAMEPLAY-STORY-005 + STORY-006: forward score + play time UNCHANGED to
+    // APIClient.receiveFinalScore AND surface game over to React, once.
+    const handoff = createSubmissionHandoff(apiClient, setGameOver);
     engine = new GameEngine(
       maze,
       input,
       { drawFrame: (state) => renderer.drawFrame(state, context) },
       scoring,
       ghostAI,
-      apiClient,
+      handoff,
     );
 
     // 60 FPS render loop; the engine advances one tile-based step per
@@ -67,7 +87,12 @@ export function App() {
     return () => {
       cancelAnimationFrame(frameHandle);
     };
-  }, [apiClient]);
+  }, [apiClient, gameKey]);
+
+  const startNewGame = () => {
+    setGameOver(null); // confirmation no longer visible (GAMEPLAY-FE-006.1-S2)
+    bumpGameKey(); // fresh score 0, 3 lives, fresh maze
+  };
 
   return (
     <main>
@@ -78,8 +103,19 @@ export function App() {
         aria-label="game canvas"
       />
       <p>Use the arrow keys to move PacMan.</p>
+      {/* GAMEPLAY-STORY-006: after game over show final score + submit control */}
+      {gameOver ? (
+        <SubmissionPanel
+          key={gameKey}
+          client={apiClient}
+          score={gameOver.score}
+          playTimeSeconds={gameOver.playTimeSeconds}
+          onNewGame={startNewGame}
+          leaderboardUrl={LEADERBOARD_URL}
+        />
+      ) : null}
       {/* LEADERBOARD-FE-002.2 wiring: ranked list; no token required */}
-      <LeaderboardScreen client={apiClient} leaderboardUrl="/api/leaderboard" />
+      <LeaderboardScreen client={apiClient} leaderboardUrl={LEADERBOARD_URL} />
     </main>
   );
 }
