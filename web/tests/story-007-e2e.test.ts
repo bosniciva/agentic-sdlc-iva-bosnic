@@ -203,3 +203,44 @@ describe("GAMEPLAY-STORY-007-S3: BFS guarantees progress", () => {
     expect(endDistance).toBeLessThanOrEqual(startDistance - 1); // nosec B101
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GAMEPLAY-STORY-007-S4
+// Both ghosts' only route to PacMan goes through the same tile T=(2,2):
+//   row 0  #####
+//   row 1  ##P##   PacMan (1,2), enclosed left/right/up
+//   row 2  #G.G#   ghost 0 (2,1), ghost 1 (2,3), T = (2,2)
+//   row 3  #####
+// ─────────────────────────────────────────────────────────────────────────────
+describe("GAMEPLAY-STORY-007-S4: two ghosts never share a tile", () => {
+  test("given ghost 0 and ghost 1 both compute tile T when the engine resolves the frame then ghost 0 takes T and ghost 1 stays put", () => {
+    // GIVEN
+    const maze = new Maze(["#####", "##P##", "#G.G#", "#####"]);
+    const scoring = new Scoring();
+    let engine: GameEngine;
+    const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
+    engine = new GameEngine(
+      maze,
+      fakeInput(null),
+      { drawFrame: () => {} },
+      scoring,
+      ghostAI,
+    );
+    const T: Tile = { row: 2, col: 2 };
+    const starts = engine.ghostTiles();
+    expect(starts[0]).toEqual({ row: 2, col: 1 }); // nosec precondition
+    expect(starts[1]).toEqual({ row: 2, col: 3 }); // nosec precondition
+
+    // WHEN — one frame, in which both ghosts' BFS next step is T
+    engine.tick();
+
+    // THEN — the lower-index ghost moves to T and the higher-index one stays
+    const tiles = engine.ghostTiles();
+    expect(tiles[0]).toEqual(T); // nosec B101
+    expect(tiles[1]).toEqual(starts[1]); // nosec B101
+
+    // THEN — no two ghosts share a tile at the end of the frame
+    expect(tiles[0]).not.toEqual(tiles[1]); // nosec B101
+    expect(new Set(tiles.map((t) => `${t.row},${t.col}`)).size).toBe(tiles.length); // nosec B101
+  });
+});
