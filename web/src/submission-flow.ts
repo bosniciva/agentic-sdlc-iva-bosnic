@@ -119,6 +119,19 @@ export class SubmissionFlow {
     this.#view = "leaderboard";
   }
 
+  /**
+   * GAMEPLAY-FE-006.1-S2: start a fresh game. Clears any confirmation /
+   * message and resets submission state; the caller starts a new game
+   * (fresh score 0, STARTING_LIVES=3; a fresh Scoring instance) and a new flow.
+   */
+  activateNewGame(): void {
+    this.#status = "idle";
+    this.#message = null;
+    this.#inFlight = false;
+    this.#submitted = false;
+    this.#view = "submission";
+  }
+
   #applyOutcome(message: string): void {
     this.#message = message;
     if (message === SCORE_SUBMITTED_MESSAGE) {

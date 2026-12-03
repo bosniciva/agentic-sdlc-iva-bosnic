@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { APIClient } from "../src/api-client";
 import { SubmissionFlow } from "../src/submission-flow";
 import { SubmissionScreen } from "../src/submission-screen";
+import { Scoring } from "../src/scoring";
 
 test("GAMEPLAY-STORY-006 / OQ-001: given a signed-out player when submit is activated then the sign-in pop-up runs first and submission POSTs once with the fresh token", async () => {
   // GIVEN
@@ -208,4 +209,42 @@ test("GAMEPLAY-FE-006.2-S1: given the POST returned HTTP 500 with an empty body 
   expect(html.toLowerCase()).not.toContain("stack"); // nosec — no stack trace
   expect(html).not.toContain("secret-id-token-xyz"); // nosec
   expect(snap.disabled).toBe(false); // nosec — re-enabled
+});
+
+test("GAMEPLAY-FE-006.1-S2: given the confirmation is showing when the player activates new game then a fresh game starts (score 0, 3 lives) and the confirmation is no longer visible", async () => {
+  // GIVEN — confirmation showing after a 201; a game in a non-fresh state
+  const provider = { signIn: async () => "fake-id-token-abc123" };
+  const fakeFetch = async () => ({ status: 201, json: async () => ({}) });
+  const client = new APIClient(provider, fakeFetch);
+  await client.signIn();
+  const flow = new SubmissionFlow(client, 900, 45);
+  await flow.activateSubmit();
+  expect(flow.snapshot().status).toBe("success"); // nosec precondition
+  let html = renderToStaticMarkup(
+    createElement(SubmissionScreen, { ...flow.snapshot(), onSubmit: () => {}, onNewGame: () => {} }),
+  );
+  expect(html).toContain("Score submitted!"); // nosec precondition — confirmation showing
+
+  // WHEN — player activates new game
+  flow.activateNewGame();
+
+  // THEN — confirmation no longer visible; submission reset
+  const snap = flow.snapshot();
+  html = renderToStaticMarkup(
+    createElement(SubmissionScreen, { ...snap, onSubmit: () => {}, onNewGame: () => {} }),
+  );
+  expect(html).not.toContain("Score submitted!"); // nosec
+  expect(snap.message).toBeNull(); // nosec
+  expect(snap.submitted).toBe(false); // nosec
+  expect(snap.disabled).toBe(false); // nosec
+  expect(snap.view).toBe("submission"); // nosec
+
+  // THEN — fresh game: score 0, 3 lives, not game over (GAMEPLAY-STORY-005 STARTING_LIVES=3)
+  const scoring = new Scoring();
+  scoring.onCollision(); // dirty state before restart
+  scoring.onPelletCollected();
+  scoring.reset(); // new game resets score + lives + game-over
+  expect(scoring.currentScore()).toBe(0); // nosec
+  expect(scoring.livesRemaining()).toBe(3); // nosec
+  expect(scoring.isGameOver()).toBe(false); // nosec
 });

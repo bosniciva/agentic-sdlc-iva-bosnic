@@ -61,4 +61,14 @@ export class Scoring implements PelletEvents {
   isGameOver(): boolean {
     return this.#lives === 0;
   }
+
+  /**
+   * GAMEPLAY-FE-006.1-S2: start a fresh game — score 0, STARTING_LIVES
+   * (3) lives, not game over, score accumulation re-enabled.
+   */
+  reset(): void {
+    this.#score = 0;
+    this.#lives = STARTING_LIVES;
+    this.#frozen = false;
+  }
 }
