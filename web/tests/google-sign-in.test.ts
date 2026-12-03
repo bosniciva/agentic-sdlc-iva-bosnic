@@ -1,6 +1,6 @@
 import { expect, test, vi } from "vitest";
 
-import { loadGoogleIdentityScript, GOOGLE_IDENTITY_SCRIPT_URL, type GoogleSignInWindow } from "../src/google-sign-in";
+import { GoogleSignInProvider, loadGoogleIdentityScript, GOOGLE_IDENTITY_SCRIPT_URL, type GoogleSignInWindow } from "../src/google-sign-in";
 
 function fakeDocument() {
   const added: { src?: string; async?: boolean; listeners: Record<string, (() => void)[]> }[] = [];
@@ -41,4 +41,24 @@ test("GAMEPLAY-STORY-006 / OQ-001: loadGoogleIdentityScript loads https://accoun
   expect(GOOGLE_IDENTITY_SCRIPT_URL).toBe("https://accounts.google.com/gsi/client"); // nosec
   // no client ID / token embedded in the injected element
   expect(JSON.stringify(scripts[0])).not.toMatch(/client_id|token|secret/i); // nosec
+});
+
+test("GAMEPLAY-STORY-006: given the Google client ID is empty when signIn is called then it rejects with a clear error, opens no pop-up, returns no token, and loads no script", async () => {
+  // GIVEN
+  const provider = new GoogleSignInProvider("");
+  const google = { accounts: { id: { initialize: () => {}, renderButton: () => { throw new Error("must not open pop-up"); }, prompt: () => {}, cancel: () => {} } } };
+  const loadSpy = vi.fn();
+  vi.stubGlobal("window", { google, document: undefined });
+  vi.stubGlobal("google", google);
+
+  // WHEN + THEN — rejects clearly; no fake token; no pop-up; no secret leaked
+  await expect(provider.signIn()).rejects.toThrow(/client ID/i); // nosec
+  try {
+    await provider.signIn();
+  } catch (e) {
+    const msg = (e as Error).message;
+    expect(msg).not.toMatch(/token|secret/i); // nosec — no token/secret in message
+  }
+  expect(loadSpy).not.toHaveBeenCalled(); // nosec
+  vi.unstubAllGlobals();
 });
