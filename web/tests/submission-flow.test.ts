@@ -97,3 +97,37 @@ test("GAMEPLAY-FE-006.1-S1: given the confirmation is showing when the leaderboa
   expect(html).toContain('aria-label="Leaderboard"'); // nosec
   expect(html).not.toContain("Score submitted!"); // nosec — submission view replaced
 });
+
+test("GAMEPLAY-FE-006.3-S1: given the POST is in flight and has not answered when the player activates the control 3 times then the control reports disabled=true throughout and 0 additional POSTs are sent", async () => {
+  // GIVEN — real APIClient; fetch held open so the POST is in flight
+  const provider = { signIn: async () => "fake-id-token-abc123" };
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const posts: unknown[] = [];
+  const fakeFetch = async () => {
+    posts.push(1);
+    await gate; // no response yet
+    return { status: 201, json: async () => ({}) };
+  };
+  const client = new APIClient(provider, fakeFetch);
+  await client.signIn();
+  const flow = new SubmissionFlow(client, 900, 45);
+
+  // WHEN — first activation dispatches the POST; then 3 more activations while in flight
+  const inFlight = flow.activateSubmit();
+  const disabledDuringFlight = flow.snapshot().disabled;
+  await Promise.all([flow.activateSubmit(), flow.activateSubmit(), flow.activateSubmit()]);
+  const disabledAfterExtraAttempts = flow.snapshot().disabled;
+  release(); // now the 201 arrives
+  await inFlight;
+
+  // THEN — disabled throughout; 0 additional POSTs; total exactly one
+  expect(disabledDuringFlight).toBe(true); // nosec
+  expect(disabledAfterExtraAttempts).toBe(true); // nosec
+  expect(posts).toHaveLength(1); // nosec — 0 additional POSTs
+  // rendered control reports disabled while in flight
+  const html = renderToStaticMarkup(
+    createElement(SubmissionScreen, { score: 900, disabled: true, onSubmit: () => {} }),
+  );
+  expect(html).toContain("disabled"); // nosec
+});
