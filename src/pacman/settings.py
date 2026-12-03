@@ -3,6 +3,13 @@
 import os
 
 REQUIRED_SETTINGS = ("OIDC_ISSUER", "OIDC_CLIENT_ID")
+
+# Google OIDC ID-token issuers (LEADERBOARD-BE-001.2 / LEADERBOARD-BE-003.1).
+# Google ID tokens use "https://accounts.google.com" (sometimes "accounts.google.com").
+GOOGLE_ACCEPTED_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
+
+# Google JWKS endpoint for RS256 ID-token verification.
+GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 DEFAULT_DB_PATH = "/data/scores.db"
 DEFAULT_PORT = 8000
 

@@ -65,3 +65,65 @@ def test_leaderboard_be_001_2_s7_given_multiple_keys_when_kid_matches_then_match
     # THEN
     assert public_key.to_dict()["n"] == wanted_entry["n"]  # nosec B101
     assert public_key.to_dict()["n"] != other_entry["n"]  # nosec B101
+
+
+def test_leaderboard_be_001_2_s8_given_unknown_kid_when_posted_then_401_no_stack_trace(
+    tmp_path, caplog
+):
+    # GIVEN
+    import logging
+    import time as _time
+
+    from fastapi.testclient import TestClient
+    from jose import jwt as _jwt
+
+    from pacman.app import app
+    from pacman.key_provider import JwksKeyProvider
+    from pacman.repository import Repository
+
+    known_key = _generate_keypair()
+    known_entry = _public_jwk(known_key, kid="known-kid")
+    signing_key = _generate_keypair()
+
+    provider = JwksKeyProvider(
+        fetch=lambda url: {"keys": [known_entry]},
+        jwks_url=GOOGLE_JWKS_URL,
+    )
+    app.state.auth_config = {
+        "public_key": None,
+        "algorithm": "RS256",
+        "audience": "client-id",
+        "issuer": "https://accounts.google.com",
+        "key_provider": provider,
+    }
+    app.state.repository = Repository(str(tmp_path / "unknown-kid.db"))
+
+    now = int(_time.time())
+    token = _jwt.encode(
+        {
+            "sub": "sub-123",
+            "name": "Alice",
+            "iss": "https://accounts.google.com",
+            "aud": "client-id",
+            "iat": now,
+            "exp": now + 3600,
+        },
+        signing_key,
+        algorithm="RS256",
+        headers={"kid": "unknown-kid"},
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    with caplog.at_level(logging.DEBUG):
+        response = TestClient(app).post(
+            "/scores", json={"score": 100, "play_time_seconds": 30}, headers=headers
+        )
+
+    # THEN
+    assert response.status_code == 401  # nosec B101
+    body = response.json()
+    assert "detail" in body  # nosec B101
+    assert "Traceback" not in response.text  # nosec B101
+    assert token not in response.text  # nosec B101
+    assert all(token not in record.getMessage() for record in caplog.records)  # nosec B101
