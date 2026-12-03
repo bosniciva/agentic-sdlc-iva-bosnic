@@ -12,6 +12,8 @@ export interface RenderAppOptions {
   fetchImpl: FetchLike;
   signedIn?: boolean;
   initialGameOver?: GameOverPayload | null;
+  /** Pre-built production APIClient (e.g. with a fake sign-in provider); overrides fetchImpl/signedIn. */
+  apiClient?: APIClient;
 }
 
 export interface RenderedApp {
@@ -37,12 +39,14 @@ export async function renderApp(opts: RenderAppOptions): Promise<RenderedApp> {
     import("../../src/App").AppProps
   >;
 
-  const apiClient = new APIClient(
-    { signIn: async () => "fake-id-token-abc123" }, // fake sign-in provider
-    opts.fetchImpl, // fake fetch
-    "/api",
-  );
-  if (opts.signedIn) await apiClient.signIn();
+  const apiClient =
+    opts.apiClient ??
+    new APIClient(
+      { signIn: async () => "fake-id-token-abc123" }, // fake sign-in provider
+      opts.fetchImpl, // fake fetch
+      "/api",
+    );
+  if (!opts.apiClient && opts.signedIn) await apiClient.signIn();
 
   const container = document.createElement("div");
   document.body.appendChild(container);

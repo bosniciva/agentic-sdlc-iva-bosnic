@@ -6,6 +6,12 @@
 export interface SignInProvider {
   /** Runs the sign-in flow and resolves with the ID token. */
   signIn(): Promise<string>;
+  /**
+   * GAMEPLAY-STORY-008-S4 / GAMEPLAY-FE-008.3-S3: called on sign-out.
+   * GoogleSignInProvider calls `google.accounts.id.disableAutoSelect()`;
+   * a fake may spy. Makes no network call; does not change game state.
+   */
+  disableAutoSelect?(): void;
 }
 
 /** One ranked leaderboard entry (LEADERBOARD-STORY-002 Decisions rule 3). */
@@ -52,6 +58,7 @@ export type FetchLike = (
  */
 export class APIClient {
   #idToken: string | null = null;
+  #displayName: string | null = null;
   #signInProvider: SignInProvider;
   #fetch: FetchLike;
   /** Same-origin API base; every request path is derived from it. */
@@ -80,11 +87,32 @@ export class APIClient {
   /** Completes sign-in via the provider and keeps the token in memory. */
   async signIn(): Promise<void> {
     this.#idToken = await this.#signInProvider.signIn();
+    this.#displayName = readDisplayName(this.#idToken);
   }
 
   /** True when a sign-in token is held for the current session. */
   isSignedIn(): boolean {
     return this.#idToken !== null;
+  }
+
+  /**
+   * GAMEPLAY-STORY-008-S4 / GAMEPLAY-FE-008.3-S3: drop the in-memory token
+   * (isSignedIn() -> false) and call `google.accounts.id.disableAutoSelect()`
+   * via the sign-in provider. No network call; no game-state change; no score
+   * submission. Existing 401 token-dropping behaviour is unchanged.
+   */
+  signOut(): void {
+    this.#idToken = null;
+    this.#displayName = null;
+    this.#signInProvider.disableAutoSelect?.();
+  }
+
+  /**
+   * The player's display name: the `name` claim of the ID token
+   * (GAMEPLAY-STORY-008-S4), or null when signed out / unavailable.
+   */
+  playerName(): string | null {
+    return this.#displayName;
   }
 
   /**
@@ -144,7 +172,9 @@ export class APIClient {
     if (response.status === 401) {
       // LEADERBOARD-FE-003.1: discard the in-memory token; no automatic
       // retry — the player chooses to sign in again and resubmit.
+      // (Unchanged 401 behaviour; NOT a full sign-out, no disableAutoSelect.)
       this.#idToken = null;
+      this.#displayName = null;
       return RE_SIGN_IN_PROMPT_MESSAGE;
     }
     if (response.status === 422) {
@@ -158,4 +188,37 @@ export class APIClient {
     // Other outcomes are specified by FE-001.2-S4; not implemented yet.
     throw new Error(`Unexpected response status: ${response.status}`);
   }
+}
+
+/**
+ * Extract the `name` claim from a JWT ID token (base64url payload).
+ * Returns null for non-JWT tokens or when no `name` claim is present.
+ */
+export function readDisplayName(idToken: string | null): string | null {
+  if (!idToken) return null;
+  const parts = idToken.split(".");
+  if (parts.length < 2) return null;
+  try {
+    const payloadJson = base64UrlDecode(parts[1]);
+    const claims = JSON.parse(payloadJson) as { name?: unknown };
+    return typeof claims.name === "string" && claims.name.length > 0
+      ? claims.name
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Decode a base64url segment to a UTF-8 string (browser + Node). */
+function base64UrlDecode(segment: string): string {
+  const base64 = segment.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, "=");
+  if (typeof globalThis.atob === "function") {
+    const binary = globalThis.atob(padded);
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+    return new TextDecoder().decode(bytes);
+  }
+  // Node fallback (no atob)
+  const buf = (globalThis as { Buffer?: { from(s: string, e: string): { toString(e: string): string } } }).Buffer;
+  return buf ? buf.from(padded, "base64").toString("utf-8") : "";
 }

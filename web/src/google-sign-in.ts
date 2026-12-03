@@ -58,6 +58,12 @@ export interface GoogleAccountsId {
   renderButton(parent: HTMLElement, options: GsiButtonConfiguration): void;
   prompt(listener?: (notification: unknown) => void): void;
   cancel(): void;
+  /**
+   * GAMEPLAY-STORY-008-S4 / GAMEPLAY-FE-008.3-S3: disable One Tap auto-select
+   * on sign-out. Real Google Identity Services exposes this; optional here so
+   * fakes may omit it. No network call in our wrapper.
+   */
+  disableAutoSelect?(): void;
 }
 
 /** `google.accounts`. */
@@ -170,9 +176,21 @@ export class GoogleSignInNotConfiguredError extends Error {
  */
 export class GoogleSignInProvider implements SignInProvider {
   readonly clientId: string;
+  /** Injectable window-ish for tests; defaults to globalThis/window. */
+  readonly #win?: GoogleSignInWindow;
 
-  constructor(clientId: string) {
+  constructor(clientId: string, win?: GoogleSignInWindow) {
     this.clientId = clientId;
+    this.#win = win;
+  }
+
+  /**
+   * GAMEPLAY-STORY-008-S4 / GAMEPLAY-FE-008.3-S3 + OQ-008-001:
+   * call `google.accounts.id.disableAutoSelect()` on the (injectable) window.
+   * No-op when Google Identity Services is not present. No network call.
+   */
+  disableAutoSelect(): void {
+    currentWindow(this.#win).google?.accounts?.id?.disableAutoSelect?.();
   }
 
   async signIn(): Promise<string> {
@@ -183,7 +201,7 @@ export class GoogleSignInProvider implements SignInProvider {
       );
     }
 
-    const win = currentWindow();
+    const win = currentWindow(this.#win);
     await loadGoogleIdentityScript(win); // GIS script once; rejects on load failure
     const id = win.google?.accounts?.id;
     if (!id) {
