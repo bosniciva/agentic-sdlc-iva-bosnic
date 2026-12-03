@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -33,4 +33,40 @@ test("LEADERBOARD-FE-003.1-S1: given a signed-in player whose submission was mad
   expect(message).not.toContain("401"); // nosec
   // submission was NOT retried automatically
   expect(calls).toHaveLength(1); // nosec
+});
+
+test("LEADERBOARD-FE-003.1-S2: given a submission just failed with 401 when 5 seconds pass with no player action then 0 further POST requests to http://localhost:8000/scores have been made and the prompt remains visible", async () => {
+  // GIVEN
+  vi.useFakeTimers();
+  try {
+    const provider = { signIn: async () => "fake-id-token-abc123" };
+    const calls: FetchCall[] = [];
+    const fakeFetch = async (input: string, init?: RequestInit) => {
+      calls.push({ input, init });
+      return { status: 401, json: async () => ({ detail: "Not authenticated" }) };
+    };
+    const client = new APIClient(provider, fakeFetch);
+    await client.signIn();
+    const message = await client.submitScore(200, 45);
+    expect(calls.filter((c) => c.init?.method === "POST")).toHaveLength(1); // nosec
+    const { SubmissionMessage } = await import("../src/submission-message");
+    const html = renderToStaticMarkup(
+      createElement(SubmissionMessage, { message }),
+    );
+
+    // WHEN
+    vi.advanceTimersByTime(5000); // 5 seconds pass with no player action
+    await Promise.resolve();
+
+    // THEN
+    const posts = calls.filter(
+      (c) => c.init?.method === "POST" && c.input === "/scores",
+    );
+    expect(posts).toHaveLength(1); // nosec — 0 further POST requests
+    expect(client.isSignedIn()).toBe(false); // nosec
+    // prompt remains visible until the player chooses to sign in again
+    expect(html).toContain("Please sign in to submit your score"); // nosec
+  } finally {
+    vi.useRealTimers();
+  }
 });
