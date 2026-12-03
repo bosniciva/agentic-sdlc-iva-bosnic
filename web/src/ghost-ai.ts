@@ -293,7 +293,7 @@ export class GhostAI {
         // Arrived back — restart release delay.
         state.returning = false;
         state.inBox = true;
-        state.releaseFrame = GHOST_RELEASE_FRAMES[ghostIndex] ?? 0;
+        state.releaseFrame = frame + (GHOST_RELEASE_FRAMES[ghostIndex] ?? 0);
       } else if (startTile) {
         // Move one BFS step toward start tile (box tiles walkable during return).
         const next = bfsStep(ghost, startTile, (t) => this.#boxWalkable(t));
