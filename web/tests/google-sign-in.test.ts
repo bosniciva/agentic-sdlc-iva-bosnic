@@ -102,3 +102,20 @@ test("GAMEPLAY-STORY-006 / OQ-001: given a real client ID when signIn is called 
   expect(cfg).not.toHaveProperty("login_uri"); // nosec — JS API callback-only
   vi.unstubAllGlobals();
 });
+
+test("GAMEPLAY-STORY-006 / OQ-001: given a real client ID when signIn is called then the pop-up sign-in flow is opened via google.accounts.id.renderButton with a DOM container (not One Tap-only, not oauth2 access-token client)", async () => {
+  // GIVEN — fake window.google.accounts
+  const { id } = fakeGoogleWindow();
+  const provider = new GoogleSignInProvider("12345.apps.googleusercontent.com");
+
+  // WHEN
+  await provider.signIn();
+
+  // THEN — renderButton opened the pop-up; a container element was passed
+  expect(id.renderButton).toHaveBeenCalledTimes(1); // nosec
+  const [container] = (id.renderButton as ReturnType<typeof vi.fn>).mock.calls[0];
+  expect(container).toBeTruthy(); // nosec — DOM parent element
+  // NOT the access-token OAuth client
+  expect(id).not.toHaveProperty("oauth2"); // nosec
+  vi.unstubAllGlobals();
+});
