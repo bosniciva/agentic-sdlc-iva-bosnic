@@ -2,22 +2,14 @@ import { expect, test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { APIClient } from "../src/api-client";
-import type { FetchCall } from "./helpers/signed-in-client";
+import { SubmissionMessage } from "../src/submission-message";
+import { signedInClientWith, type FetchCall } from "./helpers/signed-in-client";
+
 
 test("LEADERBOARD-FE-004.1-S1: given a submission with score 6000 was sent and the API answered 422 with score is not plausible (max 5800) when the API Client processes the response then the SPA shows a rejection message containing score and 5800 with no uncaught exception", async () => {
   // GIVEN
-  const provider = { signIn: async () => "fake-id-token-abc123" };
   const calls: FetchCall[] = [];
-  const fakeFetch = async (input: string, init?: RequestInit) => {
-    calls.push({ input, init });
-    return {
-      status: 422,
-      json: async () => ({ detail: "score is not plausible (max 5800)" }),
-    };
-  };
-  const client = new APIClient(provider, fakeFetch);
-  await client.signIn();
+  const client = await signedInClientWith(422, { detail: "score is not plausible (max 5800)" }, calls);
 
   // WHEN
   const message = await client.submitScore(6000, 45); // no uncaught exception
@@ -25,7 +17,6 @@ test("LEADERBOARD-FE-004.1-S1: given a submission with score 6000 was sent and t
   // THEN
   expect(message).toContain("score"); // nosec
   expect(message).toContain("5800"); // nosec — the bound
-  const { SubmissionMessage } = await import("../src/submission-message");
   const html = renderToStaticMarkup(createElement(SubmissionMessage, { message }));
   expect(html).toContain("score"); // nosec
   expect(html).toContain("5800"); // nosec
@@ -40,20 +31,10 @@ test("LEADERBOARD-FE-004.1-S2: given a submission just failed with 422 when 5 se
   // GIVEN
   vi.useFakeTimers();
   try {
-    const provider = { signIn: async () => "fake-id-token-abc123" };
     const calls: FetchCall[] = [];
-    const fakeFetch = async (input: string, init?: RequestInit) => {
-      calls.push({ input, init });
-      return {
-        status: 422,
-        json: async () => ({ detail: "score is not plausible (max 5800)" }),
-      };
-    };
-    const client = new APIClient(provider, fakeFetch);
-    await client.signIn();
+    const client = await signedInClientWith(422, { detail: "score is not plausible (max 5800)" }, calls);
     const message = await client.submitScore(6000, 45);
     expect(message).toBe("score is not plausible (max 5800)"); // nosec
-    const { SubmissionMessage } = await import("../src/submission-message");
     const html = renderToStaticMarkup(createElement(SubmissionMessage, { message }));
     const postsBefore = calls.filter((c) => c.init?.method === "POST").length;
 

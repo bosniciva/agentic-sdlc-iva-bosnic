@@ -2,14 +2,12 @@ import { expect, test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-import { LeaderboardView } from "../src/leaderboard-view";
+import { APIClient } from "../src/api-client";
+import { LeaderboardView, loadLeaderboardViewState } from "../src/leaderboard-view";
+import { LEADERBOARD_THREE_ENTRIES } from "./helpers/leaderboard-fixtures";
 
 // 3-entry payload from LEADERBOARD-BE-002.1-S1
-const THREE_ENTRIES = [
-  { rank: 1, display_name: "Alice", score: 1200, play_time_seconds: 40 },
-  { rank: 2, display_name: "Bob", score: 900, play_time_seconds: 50 },
-  { rank: 3, display_name: "Carol", score: 500, play_time_seconds: 30 },
-];
+const THREE_ENTRIES = LEADERBOARD_THREE_ENTRIES;
 
 test("LEADERBOARD-FE-002.2-S1: given APIClient.loadLeaderboard() returned the 3-entry payload when the leaderboard view renders then 3 rows are shown, one per entry, first row rank 1 + display name + score 1200 + play time", () => {
   // GIVEN
@@ -39,8 +37,6 @@ test("LEADERBOARD-FE-002.2-S1: given APIClient.loadLeaderboard() returned the 3-
 
 test("LEADERBOARD-FE-002.2-S2: given APIClient.loadLeaderboard() rejects with a network error when the leaderboard view renders then an error message mentioning the leaderboard is shown, no uncaught exception occurs, and no token or sign-in prompt appears", async () => {
   // GIVEN
-  const { APIClient } = await import("../src/api-client");
-  const { loadLeaderboardViewState } = await import("../src/leaderboard-view");
   let signInCalls = 0;
   const provider = {
     signIn: async () => {

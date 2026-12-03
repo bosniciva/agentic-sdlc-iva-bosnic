@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { APIClient } from "../src/api-client";
 import { LeaderboardView, loadLeaderboardViewState } from "../src/leaderboard-view";
 import type { FetchCall } from "./helpers/signed-in-client";
+import { LEADERBOARD_STORY_002_PAYLOAD } from "./helpers/leaderboard-fixtures";
 
 test("LEADERBOARD-STORY-002-S1: given api and web running, db contains 3 submitted scores 900, 500, 1200, player not signed in when the player opens the leaderboard view in the SPA then GET http://localhost:8000/leaderboard is sent with no Authorization header, response is 200, and 3 entries are shown ranked 1200 rank1, 900 rank2, 500 rank3 with display name and play time", async () => {
   // GIVEN
@@ -16,11 +17,7 @@ test("LEADERBOARD-STORY-002-S1: given api and web running, db contains 3 submitt
     },
   };
   // database contains 3 submitted scores: 900, 500, 1200 (ranked order returned by the API)
-  const apiPayload = [
-    { rank: 1, display_name: "Carol", score: 1200, play_time_seconds: 30 },
-    { rank: 2, display_name: "Alice", score: 900, play_time_seconds: 40 },
-    { rank: 3, display_name: "Bob", score: 500, play_time_seconds: 50 },
-  ];
+  const apiPayload = LEADERBOARD_STORY_002_PAYLOAD;
   const calls: FetchCall[] = [];
   const fakeFetch = async (input: string, init?: RequestInit) => {
     calls.push({ input, init });
