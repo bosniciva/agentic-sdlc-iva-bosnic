@@ -5,7 +5,8 @@ services:
       dockerfile: Dockerfile.api
     environment:
       OIDC_ISSUER: ${OIDC_ISSUER:-https://accounts.google.com}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-local-dev-client-id}
+      # SAME Google OAuth client ID as web; audience check. Not a secret; from .env.
+      OIDC_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-${OIDC_CLIENT_ID:-local-dev-client-id}}
       DB_PATH: /data/scores.db
       PORT: "8000"
     ports:
@@ -22,6 +23,9 @@ services:
     build:
       context: web
       dockerfile: Dockerfile.web
+      args:
+        # baked into the SPA at build time; not a secret; not committed
+        VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     ports:
       - "8080:8080"
     depends_on:
