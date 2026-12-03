@@ -5,15 +5,13 @@ import { Renderer } from "./renderer";
 import { GameEngine } from "./game-engine";
 import { Scoring } from "./scoring";
 import { GhostAI } from "./ghost-ai";
-import { APIClient } from "./api-client";
+import { API_BASE_URL, APIClient, LEADERBOARD_URL } from "./api-client";
 import { LeaderboardScreen } from "./leaderboard-view";
 import { SubmissionPanel } from "./submission-panel";
 import { createSubmissionHandoff, type GameOverPayload } from "./submission-flow";
 import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
 
 const TILE_SIZE = 16;
-/** Same-origin leaderboard route proxied to the API (LEADERBOARD-FE-002.2). */
-const LEADERBOARD_URL = "/api/leaderboard";
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -27,6 +25,8 @@ export function App() {
         new GoogleSignInProvider(
           (import.meta.env[GOOGLE_CLIENT_ID_ENV] as string | undefined) ?? "",
         ),
+        undefined,
+        API_BASE_URL,
       ),
   );
 

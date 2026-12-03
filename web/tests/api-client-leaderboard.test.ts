@@ -10,7 +10,7 @@ const THREE_ENTRIES = [
   { rank: 3, display_name: "Carol", score: 500, play_time_seconds: 30 },
 ];
 
-test("LEADERBOARD-FE-002.1-S1: given a not-signed-in player when APIClient.loadLeaderboard() is called then a GET request to http://localhost:8000/leaderboard is sent with no Authorization header, no sign-in flow is triggered, and the 3-entry payload is returned", async () => {
+test("LEADERBOARD-FE-002.1-S1: given a not-signed-in player when APIClient.loadLeaderboard() is called then a GET request to same-origin /api/leaderboard is sent with no Authorization header, no sign-in flow is triggered, and the 3-entry payload is returned", async () => {
   // GIVEN
   let signInCalls = 0;
   const provider = {
@@ -32,7 +32,7 @@ test("LEADERBOARD-FE-002.1-S1: given a not-signed-in player when APIClient.loadL
 
   // THEN
   expect(calls).toHaveLength(1); // nosec
-  expect(calls[0].input).toBe("http://localhost:8000/leaderboard"); // nosec
+  expect(calls[0].input).toBe("/api/leaderboard"); // nosec — same-origin, Caddy /api proxy
   expect(calls[0].init?.method ?? "GET").toBe("GET"); // nosec
   const headers = new Headers(calls[0].init?.headers);
   expect(headers.has("Authorization")).toBe(false); // nosec

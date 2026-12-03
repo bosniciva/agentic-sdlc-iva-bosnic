@@ -25,7 +25,7 @@ export interface LeaderboardEntry {
 export const API_BASE_URL = "/api";
 
 /** Public GET leaderboard route; no ID token is sent (LEADERBOARD-FE-002.1). */
-export const LEADERBOARD_URL = "http://localhost:8000/leaderboard";
+export const LEADERBOARD_URL = `${API_BASE_URL}/leaderboard`;
 
 /** Re-sign-in prompt shown on 401 (LEADERBOARD-FE-001.2-S2 / FE-003.1-S1). */
 export const RE_SIGN_IN_PROMPT_MESSAGE = "Please sign in to submit your score";

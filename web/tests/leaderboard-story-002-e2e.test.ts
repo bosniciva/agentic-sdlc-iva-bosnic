@@ -7,7 +7,7 @@ import { LeaderboardView, loadLeaderboardViewState } from "../src/leaderboard-vi
 import type { FetchCall } from "./helpers/signed-in-client";
 import { LEADERBOARD_STORY_002_PAYLOAD } from "./helpers/leaderboard-fixtures";
 
-test("LEADERBOARD-STORY-002-S1: given api and web running, db contains 3 submitted scores 900, 500, 1200, player not signed in when the player opens the leaderboard view in the SPA then GET http://localhost:8000/leaderboard is sent with no Authorization header, response is 200, and 3 entries are shown ranked 1200 rank1, 900 rank2, 500 rank3 with display name and play time", async () => {
+test("LEADERBOARD-STORY-002-S1: given api and web running, db contains 3 submitted scores 900, 500, 1200, player not signed in when the player opens the leaderboard view in the SPA then GET /api/leaderboard is sent with no Authorization header, response is 200, and 3 entries are shown ranked 1200 rank1, 900 rank2, 500 rank3 with display name and play time", async () => {
   // GIVEN
   let signInCalls = 0;
   const provider = {
@@ -32,7 +32,7 @@ test("LEADERBOARD-STORY-002-S1: given api and web running, db contains 3 submitt
 
   // THEN
   expect(calls).toHaveLength(1); // nosec
-  expect(calls[0].input).toBe("http://localhost:8000/leaderboard"); // nosec
+  expect(calls[0].input).toBe("/api/leaderboard"); // nosec — same-origin, Caddy /api proxy
   expect(new Headers(calls[0].init?.headers).has("Authorization")).toBe(false); // nosec — no Authorization header
   expect(signInCalls).toBe(0); // nosec — no sign-in requested anywhere
   // 3 entries, order 1200 (rank 1), 900 (rank 2), 500 (rank 3), display name + play time
