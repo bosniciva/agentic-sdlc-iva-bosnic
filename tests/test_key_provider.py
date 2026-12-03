@@ -181,3 +181,34 @@ def test_leaderboard_be_001_2_s10_given_cache_ttl_expired_when_kid_requested_the
 
     # THEN
     assert len(calls) == 2  # nosec B101
+
+
+def test_leaderboard_be_001_2_s11_given_kid_not_found_when_refreshed_once_then_rotated_key_found():
+    # GIVEN — cache holds the old key; the provider has since rotated to a new kid
+    from pacman.key_provider import JwksKeyProvider
+
+    old_key = _generate_keypair()
+    new_key = _generate_keypair()
+    old_entry = _public_jwk(old_key, kid="old-kid")
+    new_entry = _public_jwk(new_key, kid="new-kid")
+    calls = []
+    state = {"keys": [old_entry]}
+
+    def fake_fetch(url):
+        calls.append(url)
+        return {"keys": list(state["keys"])}
+
+    provider = JwksKeyProvider(
+        fetch=fake_fetch, jwks_url=GOOGLE_JWKS_URL, time_fn=lambda: 1000.0
+    )
+
+    # WHEN — old key cached, then rotation happens, then a token with new kid arrives
+    provider.get_public_key("old-kid")
+    state["keys"] = [new_entry]
+    public_key = provider.get_public_key("new-kid")
+
+    # THEN — exactly one refresh; rotated key found; cache then serves it
+    assert len(calls) == 2  # nosec B101
+    assert public_key.to_dict()["n"] == new_entry["n"]  # nosec B101
+    provider.get_public_key("new-kid")
+    assert len(calls) == 2  # nosec B101
