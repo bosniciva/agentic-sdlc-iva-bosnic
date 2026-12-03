@@ -145,16 +145,28 @@ export class GoogleSignInNotConfiguredError extends Error {
 /**
  * Real-Google `SignInProvider` seam (OQ-001 pop-up; LEADERBOARD-FE-001.1).
  *
- * This deliberately does NOT fabricate an ID token. A working sign-in needs
- * infrastructure that does not exist in this repo yet (see report):
- *  - a real Google OAuth client ID (env `VITE_GOOGLE_CLIENT_ID`, not a secret,
- *    not committed) registered for `http://localhost:8080`;
- *  - loading the Google Identity Services script `${GOOGLE_IDENTITY_SCRIPT_URL}`;
- *  - a Google ID-token pop-up flow (google.accounts.id / oauth2 token client)
- *    returning a signed ID token accepted by the API's auth verification.
+ * Uses Google Identity Services `google.accounts.id`:
+ *  - loads `${GOOGLE_IDENTITY_SCRIPT_URL}` ONCE (no bundled SDK, no new dep);
+ *  - `initialize({ client_id, callback, ux_mode: "popup" })` exactly once;
+ *  - `renderButton(...)` renders Google's own button; its pop-up (NOT a
+ *    redirect, NOT the oauth2 access-token client) opens on a user gesture;
+ *  - resolves with `CredentialResponse.credential` = base64 JWT ID token
+ *    (iss `https://accounts.google.com`, aud = client ID, RS256, expiry,
+ *    `sub`), NEVER an OAuth access token; no token or client secret is logged
+ *    or put in any message.
  *
- * Until that is provided, `signIn()` rejects honestly; the app shows the
- * re-sign-in prompt and makes no POST. Tests use fake `SignInProvider`s.
+ * `signIn()` rejects with a clear `GoogleSignInNotConfiguredError` if: the
+ * client ID is empty; the GIS script fails to load; `google.accounts.id`
+ * isn't available; renderButton throws; or the pop-up is cancelled / no
+ * credential is returned. `SubmissionFlow` then shows
+ * "Please sign in to submit your score" and makes no POST.
+ *
+ * NOT fabricated. NOT a secret. Client ID from env `VITE_GOOGLE_CLIENT_ID`.
+ * Real-GIS note: Google documents no way to programmatically open the
+ * renderButton pop-up nor to receive a renderButton cancel signal, so the
+ * rendered Google button is the actual click target and a bare pop-up cancel
+ * (no callback) cannot always be auto-detected; see README/limitations.
+ * Tests inject a FAKE `window.google.accounts`; no real Google in tests.
  */
 export class GoogleSignInProvider implements SignInProvider {
   readonly clientId: string;
