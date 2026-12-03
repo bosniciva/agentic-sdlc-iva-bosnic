@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Maze } from "./maze";
 import { InputHandler } from "./input-handler";
 import { Renderer } from "./renderer";
@@ -6,6 +6,7 @@ import { GameEngine } from "./game-engine";
 import { Scoring } from "./scoring";
 import { GhostAI } from "./ghost-ai";
 import { APIClient } from "./api-client";
+import { LeaderboardScreen } from "./leaderboard-view";
 
 const TILE_SIZE = 16;
 
@@ -14,6 +15,8 @@ const noopSignIn = { signIn: () => Promise.resolve("") };
 
 export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  // LEADERBOARD-FE-002.2: one API client; leaderboard needs no sign-in.
+  const [apiClient] = useState(() => new APIClient(noopSignIn));
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -32,7 +35,6 @@ export function App() {
     const input = new InputHandler(window);
     const scoring = new Scoring();
     const renderer = new Renderer();
-    const apiClient = new APIClient(noopSignIn);
 
     // the Ghost AI chases PacMan, so it reads his tile from the engine
     let engine: GameEngine;
@@ -65,7 +67,7 @@ export function App() {
     return () => {
       cancelAnimationFrame(frameHandle);
     };
-  }, []);
+  }, [apiClient]);
 
   return (
     <main>
@@ -76,6 +78,8 @@ export function App() {
         aria-label="game canvas"
       />
       <p>Use the arrow keys to move PacMan.</p>
+      {/* LEADERBOARD-FE-002.2 wiring: ranked list; no token required */}
+      <LeaderboardScreen client={apiClient} leaderboardUrl="/api/leaderboard" />
     </main>
   );
 }

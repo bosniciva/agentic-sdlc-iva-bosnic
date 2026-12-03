@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 
-import type { LeaderboardEntry } from "./api-client";
+import type { APIClient, LeaderboardEntry } from "./api-client";
 
 /** Heading shown above the ranked list. */
 export const LEADERBOARD_HEADING = "Leaderboard";
@@ -30,6 +31,34 @@ export async function loadLeaderboardViewState(
   } catch {
     return { status: "error", message: LEADERBOARD_UNAVAILABLE_MESSAGE };
   }
+}
+
+/**
+ * Screen wiring for the SPA (LEADERBOARD-FE-002.2): fetches on mount and
+ * renders the pure view. In the bundled app `leaderboardUrl` points at the
+ * same-origin `/api/leaderboard` route proxied to the API.
+ */
+export function LeaderboardScreen({
+  client,
+  leaderboardUrl,
+}: {
+  client: Pick<APIClient, "loadLeaderboard">;
+  leaderboardUrl?: string;
+}): ReactElement {
+  const [state, setState] = useState<LeaderboardViewState>({ status: "loading" });
+  useEffect(() => {
+    let active = true;
+    const loader = { loadLeaderboard: () => client.loadLeaderboard(leaderboardUrl) };
+    void loadLeaderboardViewState(loader).then((next) => {
+      if (active) {
+        setState(next);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [client, leaderboardUrl]);
+  return <LeaderboardView state={state} />;
 }
 
 /** Pure leaderboard rendering; no network access. */
