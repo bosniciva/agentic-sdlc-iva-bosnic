@@ -1,7 +1,7 @@
 /**
  * GAMEPLAY-FE-007.4-S3
- * The Renderer draws the frame-359 state (all vulnerable) in #2121ff and the
- * frame-360 state (all non-vulnerable) in #ff2121.
+ * The Renderer draws the tick-47 state (all vulnerable) in #2121ff and the
+ * tick-48 state (all non-vulnerable) in #ff2121.
  */
 import { describe, expect, test, vi } from "vitest";
 import { Renderer } from "../src/renderer";
@@ -45,33 +45,33 @@ function stateFor(maze: Maze, vulnerable: boolean): GameState {
 }
 
 describe("GAMEPLAY-FE-007.4-S3: blue during the window, red after", () => {
-  test("given frame-359 ghosts vulnerable and frame-360 ghosts non-vulnerable when drawn in order then ghosts are #2121ff then #ff2121", () => {
+  test("given tick-47 ghosts vulnerable and tick-48 ghosts non-vulnerable when drawn in order then ghosts are #2121ff then #ff2121", () => {
     // GIVEN
     const maze = new Maze(LAYOUT);
     const renderer = new Renderer();
-    const frame359 = makeCtx();
-    const frame360 = makeCtx();
+    const tick47 = makeCtx();
+    const tick48 = makeCtx();
 
-    // WHEN — draw the frame-359 state, then the frame-360 state
-    renderer.drawFrame(stateFor(maze, true), frame359);
-    renderer.drawFrame(stateFor(maze, false), frame360);
+    // WHEN — draw the tick-47 state, then the tick-48 state
+    renderer.drawFrame(stateFor(maze, true), tick47);
+    renderer.drawFrame(stateFor(maze, false), tick48);
 
-    // THEN — frame 359 draws every ghost blue
-    const blue359 = frame359.calls.filter(
+    // THEN — tick 47 draws every ghost blue
+    const blue47 = tick47.calls.filter(
       (c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR,
     );
-    expect(blue359).toHaveLength(ghostTiles.length); // nosec B101
+    expect(blue47).toHaveLength(ghostTiles.length); // nosec B101
     expect(
-      frame359.calls.filter((c) => c.type === "fillRect" && c.style === GHOST_COLOR),
+      tick47.calls.filter((c) => c.type === "fillRect" && c.style === GHOST_COLOR),
     ).toHaveLength(0); // nosec B101
 
-    // THEN — frame 360 draws every ghost red
-    const red360 = frame360.calls.filter(
+    // THEN — tick 48 draws every ghost red
+    const red48 = tick48.calls.filter(
       (c) => c.type === "fillRect" && c.style === GHOST_COLOR,
     );
-    expect(red360).toHaveLength(ghostTiles.length); // nosec B101
+    expect(red48).toHaveLength(ghostTiles.length); // nosec B101
     expect(
-      frame360.calls.filter((c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR),
+      tick48.calls.filter((c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR),
     ).toHaveLength(0); // nosec B101
   });
 });

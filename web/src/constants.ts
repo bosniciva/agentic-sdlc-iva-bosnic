@@ -14,6 +14,28 @@ export const POWER_PELLET_COUNT = 4;
  */
 export const STEP_INTERVAL_MS = 125;
 
+/**
+ * Game-logic ticks per second (GAMEPLAY-STORY-007 "Decision / GAP"):
+ * TICKS_PER_SECOND = 1000 / STEP_INTERVAL_MS = 8. Rendering stays at 60 FPS.
+ */
+export const TICKS_PER_SECOND = 1000 / STEP_INTERVAL_MS;
+
+/** Seconds a power pellet keeps ghosts vulnerable (GAMEPLAY-STORY-004 rule 2). */
+export const VULNERABLE_SECONDS = 6;
+
+/**
+ * Ticks a power pellet keeps ghosts vulnerable (GAMEPLAY-STORY-004 rule 2):
+ * VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8 = 48.
+ */
+export const VULNERABLE_TICKS = VULNERABLE_SECONDS * TICKS_PER_SECOND;
+
+/**
+ * Per-ghost release delays from the ghost box, in ticks
+ * (GAMEPLAY-STORY-007 Decisions rule 3): [0, 4, 8, 12] ticks
+ * = [0, 0.5, 1, 1.5] × TICKS_PER_SECOND.
+ */
+export const GHOST_RELEASE_TICKS: readonly number[] = [0, 4, 8, 12];
+
 /** Points for one standard pellet (GAP-001, decided 2026-12-01). */
 export const PELLET_POINTS = 10;
 

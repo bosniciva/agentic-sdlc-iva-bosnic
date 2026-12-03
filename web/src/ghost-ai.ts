@@ -1,5 +1,6 @@
 import type { Maze, Tile } from "./maze";
 import type { Intent } from "./input-handler";
+import { GHOST_RELEASE_TICKS } from "./constants";
 
 /** Neighbour offsets in tie-break order: up, left, down, right (OQ-007-002). */
 const NEIGHBOURS: readonly Tile[] = [
@@ -8,9 +9,6 @@ const NEIGHBOURS: readonly Tile[] = [
   { row: 1, col: 0 },  // down
   { row: 0, col: 1 },  // right
 ];
-
-/** Ghost release delays in frames (Decisions rule 3). */
-export const GHOST_RELEASE_FRAMES: readonly number[] = [0, 30, 60, 90];
 
 /**
  * First walkable corridor tile outside the ghost box that all ghosts
@@ -187,7 +185,7 @@ interface GhostState {
  *   • Ambush: Ghost 1 targets 4 tiles ahead of PacMan.
  *   • Flank: Ghost 2 targets 4 tiles behind PacMan.
  *   • Patrol: Ghost 3 targets PacMan when far (> 8 BFS), corner when close.
- *   • Release: each ghost stays in box until GHOST_RELEASE_FRAMES[i] frames.
+ *   • Release: each ghost stays in box until GHOST_RELEASE_TICKS[i] ticks.
  *   • Frightened: random walkable direction (excluding reverse), half speed.
  *   • No-reverse: ghost never steps back to its previous tile (lifted on
  *     mode transitions per Decision 5).
@@ -229,7 +227,7 @@ export class GhostAI {
         vulnerable: false,
         prevTile: null,
         returning: false,
-        releaseFrame: GHOST_RELEASE_FRAMES[i] ?? 0,
+        releaseFrame: GHOST_RELEASE_TICKS[i] ?? 0,
         inBox,
       };
     });
@@ -293,7 +291,7 @@ export class GhostAI {
         // Arrived back — restart release delay.
         state.returning = false;
         state.inBox = true;
-        state.releaseFrame = frame + (GHOST_RELEASE_FRAMES[ghostIndex] ?? 0);
+        state.releaseFrame = frame + (GHOST_RELEASE_TICKS[ghostIndex] ?? 0);
       } else if (startTile) {
         // Move one BFS step toward start tile (box tiles walkable during return).
         const next = bfsStep(ghost, startTile, (t) => this.#boxWalkable(t));
@@ -460,7 +458,7 @@ export class GhostAI {
         vulnerable: false,
         prevTile: null,
         returning: false,
-        releaseFrame: GHOST_RELEASE_FRAMES[index] ?? 0,
+        releaseFrame: GHOST_RELEASE_TICKS[index] ?? 0,
         inBox: false,
       };
     }

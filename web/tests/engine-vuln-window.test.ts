@@ -4,6 +4,7 @@ import { Maze } from "../src/maze";
 import { GhostAI } from "../src/ghost-ai";
 import { Scoring } from "../src/scoring";
 import { fakeInput } from "./helpers/engine-deps";
+import { VULNERABLE_TICKS } from "../src/constants";
 
 // Layout: wall | PacMan | power-pellet | corridor | wall | four ghosts | wall.
 // PacMan moves right onto the power pellet on tick 1, then keeps moving.
@@ -12,8 +13,8 @@ import { fakeInput } from "./helpers/engine-deps";
 // Row: # P o . . . # G G G G #
 const LAYOUT = ["#Po...#GGGG#"];
 
-describe("GAMEPLAY-FE-004.2-S2: vulnerability window ends at frame 361", () => {
-  test("given power pellet collected on frame 1 when frame 360 runs then ghosts still vulnerable; when frame 361 runs then all ghosts non-vulnerable", () => {
+describe("GAMEPLAY-FE-004.2-S2: vulnerability window ends at tick VULNERABLE_TICKS + 1", () => {
+  test("given power pellet collected on frame 1 when frame VULNERABLE_TICKS runs then ghosts still vulnerable; when frame VULNERABLE_TICKS + 1 runs then all ghosts non-vulnerable", () => {
     // GIVEN
     const maze = new Maze(LAYOUT);
     const scoring = new Scoring();
@@ -32,13 +33,13 @@ describe("GAMEPLAY-FE-004.2-S2: vulnerability window ends at frame 361", () => {
     const ghostStarts = maze.ghostStarts();
     expect(ghostAI.isVulnerable(ghostStarts[0])).toBe(true); // nosec precondition
 
-    // ticks 2–360 — still within the 360-frame window
-    for (let i = 2; i <= 360; i++) engine.tick();
+    // ticks 2..VULNERABLE_TICKS — still within the VULNERABLE_TICKS-tick window
+    for (let i = 2; i <= VULNERABLE_TICKS; i++) engine.tick();
 
-    // THEN — at frame 360 ghosts are still vulnerable
+    // THEN — at frame VULNERABLE_TICKS ghosts are still vulnerable
     expect(ghostAI.isVulnerable(ghostStarts[0])).toBe(true); // nosec B101
 
-    // WHEN — frame 361 runs
+    // WHEN — frame VULNERABLE_TICKS + 1 runs
     engine.tick();
 
     // THEN — all ghosts are no longer vulnerable

@@ -21,7 +21,7 @@ describe("GAMEPLAY-FE-005.1-S2: last pellet stops the loop and triggers handoff 
     const renderer = recordingRenderer();
     const handoff = { receiveFinalScore: vi.fn() };
 
-    // 420 frames → playTime = floor(420/60) = 7
+    // 420 ticks → playTime = floor(420 / TICKS_PER_SECOND) = floor(420/8) = 52
     const engine = new GameEngine(
       maze,
       fakeInput("right"), // moves PacMan right → onto the pellet
@@ -41,7 +41,7 @@ describe("GAMEPLAY-FE-005.1-S2: last pellet stops the loop and triggers handoff 
     // For simplicity use mutable intent helper.
     // Actually we can just count: with LAST_PELLET_LAYOUT and fakeInput("right"),
     // tick 1 collects the pellet and fires handoff. That gives playTime=0.
-    // We need 420 ticks for playTime=7. Use fakeInput(null) first.
+    // We need 420 ticks for playTime=52. Use fakeInput(null) first.
 
     // Reset with the right setup:
     // Build a fresh engine that idles for 419 ticks then collects on tick 420.
@@ -73,8 +73,8 @@ describe("GAMEPLAY-FE-005.1-S2: last pellet stops the loop and triggers handoff 
     // THEN — maze is empty and game over
     expect(maze2.pelletsRemaining()).toBe(0); // nosec
     expect(handoff2.receiveFinalScore).toHaveBeenCalledOnce(); // nosec
-    // score = 1 pellet × 10 = 10, playTime = floor(420/60) = 7
-    expect(handoff2.receiveFinalScore).toHaveBeenCalledWith(10, 7); // nosec
+    // score = 1 pellet × 10 = 10, playTime = floor(420/8) = 52
+    expect(handoff2.receiveFinalScore).toHaveBeenCalledWith(10, 52); // nosec
 
     // THEN — further ticks freeze position
     const frozenTile = engine2.pacmanTile();

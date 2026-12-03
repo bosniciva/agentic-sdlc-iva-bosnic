@@ -1,16 +1,17 @@
 /**
  * GAMEPLAY-FE-007.2-S1
- * Ghost 0 (release frame 0) immediately starts heading toward BOX_EXIT_TILE.
+ * Ghost 0 (release tick 0) immediately starts heading toward BOX_EXIT_TILE.
  */
 import { describe, expect, test } from "vitest";
-import { GhostAI, BOX_EXIT_TILE, GHOST_RELEASE_FRAMES } from "../src/ghost-ai";
+import { GhostAI, BOX_EXIT_TILE } from "../src/ghost-ai";
+import { GHOST_RELEASE_TICKS } from "../src/constants";
 import { Maze } from "../src/maze";
 
-describe("GAMEPLAY-FE-007.2-S1: Ghost 0 starts exiting the box at frame 0", () => {
+describe("GAMEPLAY-FE-007.2-S1: Ghost 0 starts exiting the box at tick 0", () => {
   test("given real maze and ghost0 on its start tile when nextStep is called on frame 0 then first step is toward BOX_EXIT_TILE", () => {
     // GIVEN
     const maze = new Maze();
-    expect(GHOST_RELEASE_FRAMES[0]).toBe(0); // nosec precondition
+    expect(GHOST_RELEASE_TICKS[0]).toBe(0); // nosec precondition
 
     const pacman = maze.pacmanStart();
     let engine = { pacmanTile: () => pacman };

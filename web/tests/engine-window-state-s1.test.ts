@@ -1,12 +1,12 @@
 /**
  * GAMEPLAY-FE-007.4-S1
  * The Game Engine flips every ghost to non-vulnerable in the GameState it
- * hands to the Renderer when the 360-frame window ends — the transition is
+ * hands to the Renderer when the VULNERABLE_TICKS-tick window ends — the transition is
  * observable through GameState, not only inside GhostAI.
  *
  * Frame convention (reconciled): the engine increments its frame counter
  * before moving PacMan, so a pellet on PacMan's next tile is collected on
- * frame 1 and the window ends at frame 1 + 360 = 361.
+ * frame 1 and the window ends at frame 1 + VULNERABLE_TICKS = VULNERABLE_TICKS + 1.
  */
 import { describe, expect, test } from "vitest";
 import { GameEngine } from "../src/game-engine";
@@ -15,6 +15,7 @@ import { Scoring } from "../src/scoring";
 import { fakeInput } from "./helpers/engine-deps";
 import type { GameState } from "../src/renderer";
 import type { Tile } from "../src/maze";
+import { VULNERABLE_TICKS } from "../src/constants";
 
 // Row: # P o . . . # G G G G #
 const LAYOUT = ["#Po...#GGGG#"];
@@ -50,11 +51,11 @@ describe("GAMEPLAY-FE-007.4-S1: window end is visible through GameState", () => 
     engine.tick();
     expect(vulnerable.every(Boolean)).toBe(true); // nosec precondition
 
-    // Run to frame 360 (still inside the window: 360 - 1 < 360).
-    for (let i = 2; i <= 360; i++) engine.tick();
+    // Run to frame VULNERABLE_TICKS (still inside the window: VULNERABLE_TICKS - 1 < VULNERABLE_TICKS).
+    for (let i = 2; i <= VULNERABLE_TICKS; i++) engine.tick();
     expect(drawn.at(-1)!.ghostStates!.every((g) => g.vulnerable)).toBe(true); // nosec precondition
 
-    // WHEN — frame 361, the end of the 360-frame window
+    // WHEN — frame VULNERABLE_TICKS + 1, the end of the VULNERABLE_TICKS-tick window
     const drawsBefore = drawn.length;
     engine.tick();
 

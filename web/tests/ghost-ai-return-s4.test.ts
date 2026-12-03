@@ -1,10 +1,11 @@
 /**
  * GAMEPLAY-FE-007.2-S4
  * When an eaten ghost reaches its start tile, the same release delay restarts.
- * Ghost 0 has GHOST_RELEASE_FRAMES[0] = 0, so it exits immediately.
+ * Ghost 0 has GHOST_RELEASE_TICKS[0] = 0, so it exits immediately.
  */
 import { describe, expect, test } from "vitest";
-import { GhostAI, GHOST_RELEASE_FRAMES } from "../src/ghost-ai";
+import { GhostAI } from "../src/ghost-ai";
+import { GHOST_RELEASE_TICKS } from "../src/constants";
 import { Maze } from "../src/maze";
 
 describe("GAMEPLAY-FE-007.2-S4: eaten ghost restarts its release delay", () => {
@@ -14,7 +15,7 @@ describe("GAMEPLAY-FE-007.2-S4: eaten ghost restarts its release delay", () => {
     const pacman = maze.pacmanStart();
     const ghostAI = new GhostAI(maze, () => pacman);
     const startTile = maze.ghostStarts()[0]!;
-    expect(GHOST_RELEASE_FRAMES[0]).toBe(0); // nosec precondition
+    expect(GHOST_RELEASE_TICKS[0]).toBe(0); // nosec precondition
 
     ghostAI.makeVulnerable([startTile]);
     ghostAI.clearVulnerableByIndex(0);
@@ -28,13 +29,13 @@ describe("GAMEPLAY-FE-007.2-S4: eaten ghost restarts its release delay", () => {
     expect(ghostAI.isVulnerableByIndex(0)).toBe(false); // nosec B101
   });
 
-  test("given ghost1 returns to its start tile on frame 100 when nextStep runs then it waits its full 30-frame delay before exiting", () => {
+  test("given ghost1 returns to its start tile on frame 100 when nextStep runs then it waits its full 4-tick delay before exiting", () => {
     // GIVEN
     const maze = new Maze();
     const pacman = maze.pacmanStart();
     const ghostAI = new GhostAI(maze, () => pacman);
     const startTile = maze.ghostStarts()[1]!;
-    expect(GHOST_RELEASE_FRAMES[1]).toBe(30); // nosec precondition
+    expect(GHOST_RELEASE_TICKS[1]).toBe(4); // nosec precondition
 
     ghostAI.makeVulnerable([startTile]);
     ghostAI.clearVulnerableByIndex(1);
@@ -42,11 +43,11 @@ describe("GAMEPLAY-FE-007.2-S4: eaten ghost restarts its release delay", () => {
     // WHEN — the return path arrives on frame 100
     const onArrival = ghostAI.nextStep(startTile, 1, 100);
 
-    // THEN — the full 30-frame delay restarts from the arrival frame
+    // THEN — the full 4-tick delay restarts from the arrival frame
     expect(onArrival).toEqual(startTile); // nosec B101
 
-    // WHEN — frame 130, the restarted release frame
-    const onRestartedRelease = ghostAI.nextStep(startTile, 1, 130);
+    // WHEN — frame 104, the restarted release frame
+    const onRestartedRelease = ghostAI.nextStep(startTile, 1, 104);
 
     // THEN — it starts toward the box exit
     expect(onRestartedRelease).toEqual({ row: 13, col: 13 }); // nosec B101

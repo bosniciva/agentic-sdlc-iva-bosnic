@@ -71,8 +71,8 @@ describe("GAMEPLAY-STORY-005-S1: losing the last life ends the game with the fin
     // THEN — Scoring.isGameOver() is true and finalScore is frozen at 0
     expect(scoring.isGameOver()).toBe(true); // nosec B101
     expect(scoring.finalScore()).toBe(0); // nosec B101
-    // THEN — play time = floor(300/60) = 5 seconds
-    expect(handoff.receiveFinalScore).toHaveBeenCalledWith(0, 5); // nosec B101
+    // THEN — play time = floor(300/8) = 37 seconds
+    expect(handoff.receiveFinalScore).toHaveBeenCalledWith(0, 37); // nosec B101
     // THEN — handoff called exactly once
     expect(handoff.receiveFinalScore).toHaveBeenCalledOnce(); // nosec B101
 
@@ -95,7 +95,7 @@ describe("GAMEPLAY-STORY-005-S1: losing the last life ends the game with the fin
 // Eating the last pellet ends the game
 // ─────────────────────────────────────────────────────────────────────────────
 describe("GAMEPLAY-STORY-005-S2: eating the last pellet ends the game", () => {
-  test("given 2 lives score 900 420 frames elapsed and 1 pellet remaining when pacman collects the last pellet then game over handoff once playTime=7 no further movement 0 network calls", () => {
+  test("given 2 lives score 900 420 ticks elapsed and 1 pellet remaining when pacman collects the last pellet then game over handoff once playTime=52 no further movement 0 network calls", () => {
     // GIVEN — tiny maze: PacMan col 1, one pellet col 2, wall col 3.
     // No power pellets in this layout (no 'O' tile), so the game-over
     // condition fires when the single pellet is collected.
@@ -140,8 +140,8 @@ describe("GAMEPLAY-STORY-005-S2: eating the last pellet ends the game", () => {
     // THEN — game state stops updating (handoff fired)
     expect(handoff.receiveFinalScore).toHaveBeenCalledOnce(); // nosec B101
     // score = 900 (pre-built) + 10 (last pellet collected via engine) = 910
-    // play time = floor(420/60) = 7
-    expect(handoff.receiveFinalScore).toHaveBeenCalledWith(910, 7); // nosec B101
+    // play time = floor(420/8) = 52
+    expect(handoff.receiveFinalScore).toHaveBeenCalledWith(910, 52); // nosec B101
 
     // THEN — further ticks freeze position and do not re-trigger the handoff
     const frozenTile = engine.pacmanTile();

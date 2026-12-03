@@ -1,7 +1,7 @@
 import type { Maze, Tile } from "./maze";
 import type { Intent } from "./input-handler";
 import type { GameState } from "./renderer";
-import { STEP_INTERVAL_MS } from "./constants";
+import { STEP_INTERVAL_MS, TICKS_PER_SECOND, VULNERABLE_TICKS } from "./constants";
 
 /** What the engine reads from the Input Handler. */
 export interface IntentSource {
@@ -191,10 +191,11 @@ export class GameEngine {
   tick(): void {
     this.#frames += 1;
 
-    // End vulnerability window after 360 frames (GAMEPLAY-FE-004.2-S2).
+    // End vulnerability window after VULNERABLE_TICKS ticks
+    // (GAMEPLAY-FE-004.2-S2 / GAMEPLAY-STORY-004 rule 5).
     if (
       this.#vulnStartFrame >= 0 &&
-      this.#frames - this.#vulnStartFrame >= 360
+      this.#frames - this.#vulnStartFrame >= VULNERABLE_TICKS
     ) {
       this.#ghostAI?.endVulnerable?.();
       this.#vulnStartFrame = -1;
@@ -274,7 +275,7 @@ export class GameEngine {
     if (this.#handoffSent || this.#handoff === null) return;
     this.#handoffSent = true;
     const score = this.#scoring?.finalScore?.() ?? this.#scoring?.currentScore() ?? 0;
-    const playTimeSeconds = Math.floor(this.#frames / 60);
+    const playTimeSeconds = Math.floor(this.#frames / TICKS_PER_SECOND);
     this.#handoff.receiveFinalScore(score, playTimeSeconds);
   }
 

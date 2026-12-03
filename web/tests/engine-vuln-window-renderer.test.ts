@@ -4,8 +4,8 @@
  * The existing engine-vuln-window.test.ts checks ghostAI.isVulnerableByIndex
  * directly, which is correct after endVulnerable().  The browser renders via
  * ghostStates in the GameState passed to drawFrame.  This test captures the
- * ghostStates that drawFrame actually receives at frame 360 (vulnerable) and
- * frame 361 (should be non-vulnerable).
+ * ghostStates that drawFrame actually receives at frame VULNERABLE_TICKS (vulnerable) and
+ * frame VULNERABLE_TICKS + 1 (should be non-vulnerable).
  */
 import { describe, expect, test } from "vitest";
 import { GameEngine } from "../src/game-engine";
@@ -13,13 +13,14 @@ import { Maze } from "../src/maze";
 import { GhostAI } from "../src/ghost-ai";
 import { Scoring } from "../src/scoring";
 import type { GameState } from "../src/renderer";
+import { VULNERABLE_TICKS } from "../src/constants";
 
 // Row: # P o . . . # G G G G # — the wall keeps ghosts from being eaten,
 // which would otherwise clear an individual ghost's vulnerable flag early.
 const LAYOUT = ["#Po...#GGGG#"];
 
 describe("bug: ghostStates.vulnerable in drawFrame after window expires", () => {
-  test("given power pellet on frame 1 when frame 360 runs then drawFrame sees vulnerable=true; when frame 361 runs then drawFrame sees vulnerable=false for all ghosts", () => {
+  test("given power pellet on frame 1 when frame VULNERABLE_TICKS runs then drawFrame sees vulnerable=true; when frame VULNERABLE_TICKS + 1 runs then drawFrame sees vulnerable=false for all ghosts", () => {
     // GIVEN
     const maze = new Maze(LAYOUT);
     const scoring = new Scoring();
@@ -39,17 +40,17 @@ describe("bug: ghostStates.vulnerable in drawFrame after window expires", () => 
     engine.tick();
     expect(ghostAI.isVulnerableByIndex(0)).toBe(true); // nosec precondition
 
-    // ticks 2–360
-    for (let i = 2; i <= 360; i++) engine.tick();
+    // ticks 2..VULNERABLE_TICKS
+    for (let i = 2; i <= VULNERABLE_TICKS; i++) engine.tick();
 
-    // THEN — at frame 360 drawFrame received vulnerable=true for every ghost
+    // THEN — at frame VULNERABLE_TICKS drawFrame received vulnerable=true for every ghost
     const ghostCount = maze.ghostStarts().length;
     expect(lastState!.ghostStates).toBeDefined(); // nosec B101
     for (let i = 0; i < ghostCount; i++) {
       expect(lastState!.ghostStates![i]!.vulnerable).toBe(true); // nosec B101
     }
 
-    // WHEN — frame 361 runs
+    // WHEN — frame VULNERABLE_TICKS + 1 runs
     engine.tick();
 
     // THEN — drawFrame now receives vulnerable=false for every ghost

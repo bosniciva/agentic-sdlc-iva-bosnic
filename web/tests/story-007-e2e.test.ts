@@ -3,14 +3,14 @@
  * Real GameEngine + real GhostAI + real 31x28 maze.
  *
  * The AI's PacMan getter points at a distant tile so the ghosts leave the
- * box without a chase collision inside the first 31 frames; this scenario
- * is about the staggered box release, not chasing. Frame 31: ghost 0 has
- * already left, ghost 1 has just reached the door (the door counts as
- * outside the house interior, rows 13-15), ghosts 2 and 3 still wait.
+ * box without a chase collision inside the first 5 ticks; this scenario
+ * is about the staggered box release, not chasing. Tick 5: ghosts 0 and 1
+ * are outside the house interior, ghosts 2 and 3 still wait.
  */
 import { describe, expect, test, vi } from "vitest";
 import { GameEngine } from "../src/game-engine";
-import { GhostAI, GHOST_RELEASE_FRAMES } from "../src/ghost-ai";
+import { GhostAI } from "../src/ghost-ai";
+import { GHOST_RELEASE_TICKS, VULNERABLE_TICKS } from "../src/constants";
 import { Maze } from "../src/maze";
 import { Renderer } from "../src/renderer";
 import { Scoring } from "../src/scoring";
@@ -49,10 +49,10 @@ function ghostFillStyles(ctx: ReturnType<typeof makeCtx>): unknown[] {
 
 const BOX_INTERIOR_TOP_ROW = 13;
 
-describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 31 frames", () => {
-  test("given a fresh game when 31 frames run then ghosts 0 and 1 are out of the house on different tiles and ghosts 2 and 3 still wait", () => {
+describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 5 ticks", () => {
+  test("given a fresh game when 5 ticks run then ghosts 0 and 1 are out of the house on different tiles and ghosts 2 and 3 still wait", () => {
     // GIVEN — real maze, engine and AI; a distant chase target avoids a
-    // PacMan collision during the 31-frame observation window.
+    // PacMan collision during the 5-tick observation window.
     const maze = new Maze();
     const scoring = new Scoring();
     const ghostAI = new GhostAI(maze, (): Tile => ({ row: 1, col: 26 }));
@@ -64,10 +64,10 @@ describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 31 frames", () => {
       ghostAI,
     );
     const starts = maze.ghostStarts();
-    expect(GHOST_RELEASE_FRAMES).toEqual([0, 30, 60, 90]); // nosec precondition
+    expect(GHOST_RELEASE_TICKS).toEqual([0, 4, 8, 12]); // nosec precondition
 
     // WHEN
-    for (let frame = 1; frame <= 31; frame++) engine.tick();
+    for (let tick = 1; tick <= 5; tick++) engine.tick();
 
     // THEN — ghost 0 and ghost 1 are no longer on their start tiles and are
     // not inside the house interior
@@ -84,7 +84,7 @@ describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 31 frames", () => {
     expect(tiles[2]).toEqual(starts[2]); // nosec B101
     expect(tiles[3]).toEqual(starts[3]); // nosec B101
 
-    // THEN — no two ghosts share a tile at the end of frame 31
+    // THEN — no two ghosts share a tile at the end of tick 5
     const keys = tiles.map((t) => `${t.row},${t.col}`);
     expect(new Set(keys).size).toBe(tiles.length); // nosec B101
   });
@@ -94,7 +94,7 @@ describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 31 frames", () => {
 // GAMEPLAY-STORY-007-S2
 // Frame convention: the engine increments its counter before moving PacMan,
 // so a pellet on PacMan's next tile is collected on frame 1 and the window
-// ends at frame 1 + 360 = 361 (powerPelletFrame + 360).
+// ends at frame 1 + VULNERABLE_TICKS (powerPelletFrame + VULNERABLE_TICKS).
 // The wall at column 6 keeps the frightened ghosts away from PacMan; an eaten
 // ghost would clear its own vulnerability and break this check.
 // Row: # P o . . . # G G G G #
@@ -121,12 +121,12 @@ describe("GAMEPLAY-STORY-007-S2: vulnerable ghosts turn red when the window ends
     engine.tick();
     expect([0, 1, 2, 3].every((i) => ghostAI.isVulnerableByIndex(i))).toBe(true); // nosec precondition
 
-    // Run to frame 360: still inside the window.
-    for (let frame = 2; frame <= 360; frame++) engine.tick();
+    // Run to frame VULNERABLE_TICKS: still inside the window.
+    for (let frame = 2; frame <= VULNERABLE_TICKS; frame++) engine.tick();
     expect(ghostFillStyles(ctx).every((style) => style === VULNERABLE_COLOR)).toBe(true); // nosec precondition
-    expect(ghostFillStyles(ctx)).toHaveLength(4 * 360); // nosec precondition
+    expect(ghostFillStyles(ctx)).toHaveLength(4 * VULNERABLE_TICKS); // nosec precondition
 
-    // WHEN — frame 361 ends the window and the Renderer draws it
+    // WHEN — frame VULNERABLE_TICKS + 1 ends the window and the Renderer draws it
     ctx.calls.length = 0;
     engine.tick();
 

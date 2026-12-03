@@ -10,6 +10,7 @@ import { GameEngine } from "../src/game-engine";
 import { Maze } from "../src/maze";
 import { GhostAI } from "../src/ghost-ai";
 import { Scoring } from "../src/scoring";
+import { VULNERABLE_TICKS } from "../src/constants";
 import { Renderer } from "../src/renderer";
 
 function makeCtx() {
@@ -115,15 +116,15 @@ describe("GAMEPLAY-STORY-004-S1: power pellet collected then vulnerable ghost ea
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GAMEPLAY-STORY-004-S2
-// The vulnerability window expires at frame 361
+// The vulnerability window expires at frame VULNERABLE_TICKS + 1
 // ─────────────────────────────────────────────────────────────────────────────
 describe("GAMEPLAY-STORY-004-S2: vulnerability window expires and collision costs a life", () => {
-  test("given power pellet collected on frame 1 when 361 more ticks run then ghosts non-vulnerable and a collision costs a life", () => {
+  test("given power pellet collected on frame 1 when VULNERABLE_TICKS more ticks run then ghosts non-vulnerable and a collision costs a life", () => {
     // GIVEN — layout mirrors engine-vuln-window.test.ts:
     // PacMan at col1, power pellet at col2, short corridor, a wall, ghosts at
     // the far end. The wall keeps PacMan and the ghosts apart so a random
     // frightened ghost can never be eaten (which would clear its vulnerability
-    // flag early). After frame 361 the window ends; verified via isVulnerableByIndex.
+    // flag early). After frame VULNERABLE_TICKS + 1 the window ends; verified via isVulnerableByIndex.
     const maze = new Maze(["#Po...#GGGG#"]);
     const scoring = new Scoring();
 
@@ -145,13 +146,13 @@ describe("GAMEPLAY-STORY-004-S2: vulnerability window expires and collision cost
     const ghostStarts = maze.ghostStarts();
     expect(ghostAI.isVulnerableByIndex(0)).toBe(true); // nosec precondition
 
-    // ticks 2–360: still within the 360-frame window
-    for (let i = 2; i <= 360; i++) engine.tick();
+    // ticks 2..VULNERABLE_TICKS: still within the VULNERABLE_TICKS-tick window
+    for (let i = 2; i <= VULNERABLE_TICKS; i++) engine.tick();
 
-    // THEN — at frame 360 ghosts are still vulnerable
+    // THEN — at frame VULNERABLE_TICKS ghosts are still vulnerable
     expect(ghostAI.isVulnerableByIndex(0)).toBe(true); // nosec B101
 
-    // WHEN — tick 361: window expires
+    // WHEN — tick VULNERABLE_TICKS + 1: window expires
     engine.tick();
 
     // THEN — all ghosts non-vulnerable again

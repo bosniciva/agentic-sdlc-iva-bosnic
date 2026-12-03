@@ -2,7 +2,7 @@
  * GAMEPLAY-FE-007.4 — suspected bug: PacMan dies (a life is lost) while
  * ghosts are vulnerable. #resetPositions() must not silently end the
  * vulnerability window: the surviving ghosts stay vulnerable in
- * GameState.ghostStates, and the window still ends at powerPelletFrame + 360.
+ * GameState.ghostStates, and the window still ends at powerPelletFrame + VULNERABLE_TICKS.
  */
 import { describe, expect, test } from "vitest";
 import { GameEngine } from "../src/game-engine";
@@ -10,6 +10,7 @@ import { Maze } from "../src/maze";
 import { Scoring } from "../src/scoring";
 import type { GameState } from "../src/renderer";
 import type { Tile } from "../src/maze";
+import { VULNERABLE_TICKS } from "../src/constants";
 
 // col: 0=# 1=. 2=P 3=o 4=. 5..8=G 9=. 10=#
 const LAYOUT = ["#.Po.GGGG.#"];
@@ -59,8 +60,8 @@ describe("GAMEPLAY-FE-007.4: PacMan dies while ghosts are vulnerable", () => {
       expect(lastState!.ghostStates![i]!.vulnerable).toBe(true); // nosec B101
     }
 
-    // WHEN — the original window ends on frame powerPelletFrame + 360 = 361
-    for (let f = 4; f <= 361; f++) engine.tick();
+    // WHEN — the original window ends on frame powerPelletFrame + VULNERABLE_TICKS
+    for (let f = 4; f <= 1 + VULNERABLE_TICKS; f++) engine.tick();
 
     // THEN — every ghost is non-vulnerable in the state the Renderer receives
     for (let i = 0; i < starts.length; i++) {

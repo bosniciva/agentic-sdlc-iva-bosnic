@@ -22,7 +22,7 @@ describe("GAMEPLAY-FE-005.1-S1: zero lives stops the loop and triggers handoff o
     const renderer = recordingRenderer();
     const handoff = { receiveFinalScore: vi.fn() };
 
-    // 300 frames gives playTime = floor(300/60) = 5
+    // 300 ticks gives playTime = floor(300 / TICKS_PER_SECOND) = floor(300/8) = 37
     const engine = new GameEngine(
       maze,
       fakeInput(null),
@@ -42,9 +42,9 @@ describe("GAMEPLAY-FE-005.1-S1: zero lives stops the loop and triggers handoff o
 
     engine.tick(); // frame 300 — engine detects game over
 
-    // THEN — handoff called exactly once with (finalScore=0, playTime=5)
+    // THEN — handoff called exactly once with (finalScore=0, playTime=37)
     expect(handoff.receiveFinalScore).toHaveBeenCalledOnce(); // nosec
-    expect(handoff.receiveFinalScore).toHaveBeenCalledWith(0, 5); // nosec
+    expect(handoff.receiveFinalScore).toHaveBeenCalledWith(0, 37); // nosec
 
     // THEN — further ticks do not move PacMan
     const frozenTile = engine.pacmanTile();
