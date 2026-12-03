@@ -88,3 +88,45 @@ test("GAMEPLAY-STORY-006-S1: given a game has ended with final score 900 and pla
   expect(html).toContain("Leaderboard"); // nosec
   expect(html).not.toContain("fake-id-token-abc123"); // nosec — no token rendered
 });
+
+test("GAMEPLAY-STORY-006-S2: given the api container is stopped when the POST fails with a network error then 'submission failed, try again' is shown, no crash occurs, no token appears, the submit control is re-enabled, and a player-initiated second activation sends exactly one new POST after the api service is running again", async () => {
+  // GIVEN — api stopped; signed in; game ended score 900
+  let apiDown = true;
+  const posts: unknown[] = [];
+  const apiClient = new APIClient(
+    { signIn: async () => "fake-id-token-abc123" },
+    async (input, init) => {
+      if (init?.method === "POST") {
+        posts.push(1);
+        if (apiDown) throw new Error("connect ECONNREFUSED"); // network error
+        return { status: 201, json: async () => ({}) };
+      }
+      return { status: 200, json: async () => [] };
+    },
+  );
+  await apiClient.signIn();
+  runToGameOver(apiClient, 900, 3);
+  const pending = apiClient.pendingScore();
+  const flow = new SubmissionFlow(apiClient, pending!.score, pending!.playTimeSeconds);
+
+  // WHEN — api stopped: first activation fails with a network error (no crash)
+  await flow.activateSubmit();
+  let snap = flow.snapshot();
+
+  // THEN — generic message, re-enabled, no token
+  expect(snap.message).toBe("submission failed, try again"); // nosec
+  expect(snap.disabled).toBe(false); // nosec
+  expect(snap.submitted).toBe(false); // nosec
+  expect(snap.message).not.toContain("fake-id-token-abc123"); // nosec
+  const postsAfterFailure = posts.length;
+  expect(postsAfterFailure).toBe(1); // nosec
+
+  // WHEN — api running again; player-initiated second activation
+  apiDown = false;
+  await flow.activateSubmit();
+  snap = flow.snapshot();
+
+  // THEN — exactly one NEW POST; confirmation shown
+  expect(posts.length).toBe(postsAfterFailure + 1); // nosec
+  expect(snap.message).toBe("Score submitted!"); // nosec
+});
