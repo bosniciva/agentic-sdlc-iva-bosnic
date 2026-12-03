@@ -152,3 +152,32 @@ def test_leaderboard_be_001_2_s9_given_cached_jwks_when_kid_requested_repeatedly
 
     # THEN
     assert len(calls) == 1  # nosec B101
+
+
+def test_leaderboard_be_001_2_s10_given_cache_ttl_expired_when_kid_requested_then_jwks_refetched():
+    # GIVEN
+    from pacman.key_provider import JwksKeyProvider
+
+    private_key = _generate_keypair()
+    entry = _public_jwk(private_key, kid="kid-1")
+    calls = []
+    clock = [1000.0]
+
+    def fake_fetch(url):
+        calls.append(url)
+        return {"keys": [entry]}
+
+    provider = JwksKeyProvider(
+        fetch=fake_fetch,
+        jwks_url=GOOGLE_JWKS_URL,
+        ttl_seconds=3600.0,
+        time_fn=lambda: clock[0],
+    )
+
+    # WHEN — first request caches; second request after TTL has expired
+    provider.get_public_key("kid-1")
+    clock[0] += 3600.0 + 1.0
+    provider.get_public_key("kid-1")
+
+    # THEN
+    assert len(calls) == 2  # nosec B101
