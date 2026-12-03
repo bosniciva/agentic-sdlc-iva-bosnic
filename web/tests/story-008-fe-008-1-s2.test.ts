@@ -9,7 +9,7 @@ import { LeaderboardView, LEADERBOARD_EMPTY_MESSAGE } from "../src/leaderboard-v
 
 test("GAMEPLAY-FE-008.1-S2: given APIClient.loadLeaderboard() resolves with [] when the leaderboard section renders then the <tbody> contains exactly one <tr> with a cell 'No scores yet' and the <thead> still renders all four column headers", () => {
   // GIVEN empty list
-  const state = { status: "ready", entries: [] } as const;
+  const state = { status: "ready" as const, entries: [] };
 
   // WHEN
   const html = renderToStaticMarkup(createElement(LeaderboardView, { state }));

@@ -22,7 +22,8 @@ const LEADERBOARD: FetchLike = async (input, init) => {
 };
 
 function b64url(o: unknown): string {
-  return Buffer.from(JSON.stringify(o)).toString("base64url");
+  const b = (globalThis as { btoa?: (s: string) => string }).btoa?.(JSON.stringify(o)) ?? "";
+  return b.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 const JWT_ALICE = `${b64url({ alg: "RS256", typ: "JWT" })}.${b64url({ name: "Alice", sub: "123" })}.sig`;
 
