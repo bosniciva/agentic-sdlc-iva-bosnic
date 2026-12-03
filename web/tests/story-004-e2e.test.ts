@@ -120,10 +120,11 @@ describe("GAMEPLAY-STORY-004-S1: power pellet collected then vulnerable ghost ea
 describe("GAMEPLAY-STORY-004-S2: vulnerability window expires and collision costs a life", () => {
   test("given power pellet collected on frame 1 when 361 more ticks run then ghosts non-vulnerable and a collision costs a life", () => {
     // GIVEN — layout mirrors engine-vuln-window.test.ts:
-    // PacMan at col1, power pellet at col2, long corridor, ghosts at the far end.
-    // Ghosts flee (vulnerable) so they never reach PacMan during 360 frames.
-    // After frame 361 the window ends; we verify via isVulnerableByIndex.
-    const maze = new Maze(["#Po....GGGG#"]);
+    // PacMan at col1, power pellet at col2, short corridor, a wall, ghosts at
+    // the far end. The wall keeps PacMan and the ghosts apart so a random
+    // frightened ghost can never be eaten (which would clear its vulnerability
+    // flag early). After frame 361 the window ends; verified via isVulnerableByIndex.
+    const maze = new Maze(["#Po...#GGGG#"]);
     const scoring = new Scoring();
 
     const fetchSpy = vi.fn();
