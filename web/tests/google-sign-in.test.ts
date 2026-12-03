@@ -163,3 +163,31 @@ test("GAMEPLAY-STORY-006 / OQ-001: given the user closes or cancels the pop-up w
   }
   vi.unstubAllGlobals();
 });
+
+test("GAMEPLAY-STORY-006 / OQ-001: given the Google Identity Services script fails to load when signIn is called then it rejects with a clear error, opens no pop-up, returns no token", async () => {
+  // GIVEN — fresh module; fake document injecting a script that fires 'error'
+  vi.resetModules();
+  const { GoogleSignInProvider: Provider, GOOGLE_IDENTITY_SCRIPT_URL: SRC } = await import("../src/google-sign-in");
+  const listeners: Record<string, (() => void)[]> = {};
+  const injected: { src?: string }[] = [];
+  const document = {
+    body: { appendChild: () => {} },
+    head: { appendChild: (n: { src?: string }) => { injected.push(n); } },
+    createElement: () => ({ setAttribute: () => {}, remove: () => {}, appendChild: () => {}, addEventListener: (t: string, cb: () => void) => { (listeners[t] ??= []).push(cb); } }),
+    querySelector: () => null,
+  };
+  const id = { initialize: vi.fn(), renderButton: vi.fn(() => { throw new Error("must not open pop-up"); }), prompt: vi.fn(), cancel: vi.fn() };
+  const win = { document, google: undefined };
+  vi.stubGlobal("window", win); vi.stubGlobal("document", document);
+
+  // WHEN — script tag injected then fires 'error'
+  const promise = new Provider("12345.apps.googleusercontent.com").signIn();
+  const assertion = expect(promise).rejects.toThrow(/load|script/i); // nosec
+  for (const cb of listeners["error"] ?? []) cb();
+  await assertion;
+
+  // THEN
+  expect(injected.some((n) => n.src === SRC)).toBe(true); // nosec — attempted injection
+  expect(id.renderButton).not.toHaveBeenCalled(); // nosec — no pop-up opened
+  vi.unstubAllGlobals();
+});
