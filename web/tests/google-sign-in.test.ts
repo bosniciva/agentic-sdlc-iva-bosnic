@@ -1,5 +1,7 @@
 import { expect, test, vi } from "vitest";
 
+import { APIClient } from "../src/api-client";
+import { SubmissionFlow } from "../src/submission-flow";
 import { GoogleSignInProvider, loadGoogleIdentityScript, GOOGLE_IDENTITY_SCRIPT_URL, type GoogleSignInWindow } from "../src/google-sign-in";
 
 function fakeDocument() {
@@ -189,5 +191,35 @@ test("GAMEPLAY-STORY-006 / OQ-001: given the Google Identity Services script fai
   // THEN
   expect(injected.some((n) => n.src === SRC)).toBe(true); // nosec — attempted injection
   expect(id.renderButton).not.toHaveBeenCalled(); // nosec — no pop-up opened
+  vi.unstubAllGlobals();
+});
+
+test("GAMEPLAY-STORY-006 / OQ-001: given a signed-out player when submit is activated and Google Sign-In is cancelled then SubmissionFlow shows 'Please sign in to submit your score', no POST is sent, and no token is logged or shown", async () => {
+  // GIVEN — fake GIS that cancels; a real APIClient + SubmissionFlow; a recording fetch
+  const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  let initCfg: { callback: (r: unknown) => void } | undefined;
+  const document = { body: { appendChild: () => {} }, head: { appendChild: () => {} }, createElement: () => ({ setAttribute: () => {}, remove: () => {}, appendChild: () => {} }), querySelector: () => null };
+  const id = { initialize: vi.fn((cfg: { callback: (r: unknown) => void }) => { initCfg = cfg; }), renderButton: vi.fn(() => { initCfg?.callback({}); }), prompt: vi.fn(), cancel: vi.fn() };
+  vi.stubGlobal("window", { google: { accounts: { id } }, document }); vi.stubGlobal("document", document);
+
+  const posts: unknown[] = [];
+  const apiClient = new APIClient(new GoogleSignInProvider("12345.apps.googleusercontent.com"), async (_i, init) => { if (init?.method === "POST") posts.push(1); return { status: 201, json: async () => ({}) }; });
+  const flow = new SubmissionFlow(apiClient, 900, 45);
+
+  // WHEN
+  await flow.activateSubmit();
+  const snap = flow.snapshot();
+
+  // THEN
+  expect(snap.message).toBe("Please sign in to submit your score"); // nosec — exact re-sign-in text
+  expect(snap.status).toBe("re-sign-in"); // nosec
+  expect(posts).toHaveLength(0); // nosec — no POST
+  // no token logged or shown
+  const logged = [...consoleLog.mock.calls, ...consoleError.mock.calls, ...consoleWarn.mock.calls].flat().join(" ");
+  expect(logged).not.toMatch(/token|JWT|secret/i); // nosec
+  expect(snap.message).not.toMatch(/token/i); // nosec
+  consoleLog.mockRestore(); consoleError.mockRestore(); consoleWarn.mockRestore();
   vi.unstubAllGlobals();
 });
