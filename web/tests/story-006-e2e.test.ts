@@ -130,3 +130,44 @@ test("GAMEPLAY-STORY-006-S2: given the api container is stopped when the POST fa
   expect(posts.length).toBe(postsAfterFailure + 1); // nosec
   expect(snap.message).toBe("Score submitted!"); // nosec
 });
+
+test("GAMEPLAY-STORY-006-S3: given the submit control was activated and the POST is in flight when the player activates the control 3 more times then 0 additional POSTs are sent, the control is disabled for the whole in-flight period, when the 201 arrives the confirmation is shown and the control is re-enabled with no double submission", async () => {
+  // GIVEN — small maze game over score 900; POST held in flight
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const posts: unknown[] = [];
+  const apiClient = new APIClient(
+    { signIn: async () => "fake-id-token-abc123" },
+    async (input, init) => {
+      if (init?.method === "POST") { posts.push(1); await gate; return { status: 201, json: async () => ({}) }; }
+      return { status: 200, json: async () => [] };
+    },
+  );
+  await apiClient.signIn();
+  runToGameOver(apiClient, 900, 3);
+  const pending = apiClient.pendingScore();
+  const flow = new SubmissionFlow(apiClient, pending!.score, pending!.playTimeSeconds);
+
+  // WHEN — first activation; POST in flight; 3 more activations
+  const inFlight = flow.activateSubmit();
+  const disabledDuringFlight = flow.snapshot().disabled;
+  await Promise.all([flow.activateSubmit(), flow.activateSubmit(), flow.activateSubmit()]);
+  const postsDuringFlight = posts.length;
+  const htmlInFlight = renderToStaticMarkup(
+    createElement(SubmissionScreen, { ...flow.snapshot(), onSubmit: () => {} }),
+  );
+  release(); // 201 arrives
+  await inFlight;
+  const snap = flow.snapshot();
+  // re-activate after success: no double submission
+  await flow.activateSubmit();
+
+  // THEN
+  expect(disabledDuringFlight).toBe(true); // nosec — disabled throughout
+  expect(htmlInFlight).toContain("disabled"); // nosec
+  expect(postsDuringFlight).toBe(1); // nosec — 0 additional POSTs during flight
+  expect(posts).toHaveLength(1); // nosec — total exactly one POST
+  expect(snap.message).toBe("Score submitted!"); // nosec — confirmation shown
+  expect(snap.disabled).toBe(false); // nosec — re-enabled after 201
+  expect(htmlInFlight).not.toContain("fake-id-token-abc123"); // nosec
+});
