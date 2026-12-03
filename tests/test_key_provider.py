@@ -286,3 +286,27 @@ def test_leaderboard_be_001_2_s13_given_malformed_jwks_payload_when_key_requeste
     # WHEN / THEN
     with pytest.raises(KeyFetchError):  # nosec B101
         provider.get_public_key("kid-1")
+
+
+def test_leaderboard_be_001_2_s17_given_env_when_app_configured_then_real_jwks_provider_wired(
+    monkeypatch, tmp_path
+):
+    # GIVEN
+    from pacman.app import app, configure_app
+    from pacman.key_provider import JwksKeyProvider
+    from pacman.settings import GOOGLE_JWKS_URL
+
+    monkeypatch.setenv("OIDC_ISSUER", "https://accounts.google.com")
+    monkeypatch.setenv("OIDC_CLIENT_ID", "client-abc")
+    monkeypatch.setenv("DB_PATH", str(tmp_path / "prod.db"))
+
+    # WHEN
+    configure_app()
+
+    # THEN
+    provider = app.state.auth_config["key_provider"]
+    assert isinstance(provider, JwksKeyProvider)  # nosec B101
+    assert app.state.auth_config["public_key"] is None  # nosec B101
+    assert provider._jwks_url == GOOGLE_JWKS_URL  # nosec B101
+    assert app.state.auth_config["issuer"] == "https://accounts.google.com"  # nosec B101
+    assert app.state.auth_config["audience"] == "client-abc"  # nosec B101

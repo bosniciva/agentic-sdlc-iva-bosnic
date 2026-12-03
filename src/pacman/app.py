@@ -7,9 +7,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from pacman.auth import verify_token
+from pacman.key_provider import JwksKeyProvider, _http_fetch_jwks
 from pacman.repository import Repository
 from pacman.score_validation import ImplausibleScoreError, validate_score
-from pacman.settings import load_settings
+from pacman.settings import GOOGLE_JWKS_URL, load_settings
 
 _access_log = logging.getLogger("pacman.access")
 
@@ -49,13 +50,17 @@ app.state.repository = None
 def configure_app() -> None:
     """Wire non-secret settings from the environment into the app."""
     settings = load_settings()
-    # The public key is fetched from the OIDC provider's JWKS endpoint at
-    # startup in production; tests inject a fake provider's key instead.
+    # Production sources RS256 verification keys from the provider's JWKS
+    # endpoint; tests inject their own `public_key` instead.
     app.state.auth_config = {
         "public_key": None,
         "algorithm": "RS256",
         "audience": settings.oidc_client_id,
         "issuer": settings.oidc_issuer,
+        "key_provider": JwksKeyProvider(
+            fetch=_http_fetch_jwks,
+            jwks_url=GOOGLE_JWKS_URL,
+        ),
     }
     app.state.repository = Repository(settings.db_path)
 
