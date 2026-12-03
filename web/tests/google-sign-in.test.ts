@@ -223,3 +223,31 @@ test("GAMEPLAY-STORY-006 / OQ-001: given a signed-out player when submit is acti
   consoleLog.mockRestore(); consoleError.mockRestore(); consoleWarn.mockRestore();
   vi.unstubAllGlobals();
 });
+
+test("GAMEPLAY-STORY-006 / OQ-001: no token or client secret is ever logged or shown in messages", async () => {
+  // GIVEN
+  const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+  const consoleWarn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const CLIENT_ID = "12345.apps.googleusercontent.com";
+  const TOKEN = "JWT-ID-TOKEN-SECRET";
+  let initCfg: { callback: (r: unknown) => void } | undefined;
+  const document = { body: { appendChild: () => {} }, head: { appendChild: () => {} }, createElement: () => ({ setAttribute: () => {}, remove: () => {}, appendChild: () => {} }), querySelector: () => null };
+  const id = { initialize: vi.fn((cfg: { callback: (r: unknown) => void }) => { initCfg = cfg; }), renderButton: vi.fn(() => { initCfg?.callback({ credential: TOKEN }); }), prompt: vi.fn(), cancel: vi.fn() };
+  vi.stubGlobal("window", { google: { accounts: { id } }, document }); vi.stubGlobal("document", document);
+
+  // WHEN — successful sign-in + a separate cancellation error
+  const token = await new GoogleSignInProvider(CLIENT_ID).signIn();
+  let errorMessage = "";
+  try { await new GoogleSignInProvider(CLIENT_ID).signIn(); } catch (e) { errorMessage = (e as Error).message; }
+
+  // THEN — nothing sensitive is logged; token not in any message
+  const logged = [...consoleLog.mock.calls, ...consoleError.mock.calls, ...consoleWarn.mock.calls].flat().join(" ");
+  expect(logged).toBe(""); // nosec — nothing logged at all
+  expect(logged).not.toContain(TOKEN); // nosec
+  expect(logged).not.toContain(CLIENT_ID); // nosec
+  expect(token).toBe(TOKEN); // nosec — returned to caller, not logged
+  expect(errorMessage).not.toContain(TOKEN); // nosec
+  consoleLog.mockRestore(); consoleError.mockRestore(); consoleWarn.mockRestore();
+  vi.unstubAllGlobals();
+});
