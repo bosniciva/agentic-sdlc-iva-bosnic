@@ -1688,7 +1688,7 @@ The 401 reaction (token discarded, re-sign-in prompt, no retry) is specified in 
 
 ## Decisions (architecture-silent values)
 
-1. **Success display.** After a 201 the SPA shows a confirmation containing the submitted score value (from the local game state) and a button that opens the leaderboard view (LEADERBOARD-STORY-002). No rank is computed client-side; ranking is read from `GET /leaderboard`.
+1. **Success display.** After a 201 the SPA shows a confirmation containing the submitted score value (from the local game state) and a button that opens the leaderboard view (LEADERBOARD-STORY-002). No rank is computed client-side; ranking is read from `GET /api/leaderboard`.
 2. **Generic failure.** Network errors and 5xx responses produce one message: "submission failed, try again". Unlike 401 and 422, a retry is player-initiated and allowed, because the same payload can succeed later.
 3. **Submit control.** The submit control is disabled from the moment the POST is dispatched until any outcome (201, 401, 422, 5xx, network error) arrives, so at most one POST per game-over is in flight; double activation is impossible.
 
@@ -1706,7 +1706,7 @@ SO THAT I always know the state of my submission and never accidentally submit t
 
 **GIVEN**
 * A game has ended with final score 900 and play time 45 seconds (GAMEPLAY-STORY-005 complete)
-* The player is signed in and the `api` service answers 201 on `http://localhost:8000/scores`
+* The player is signed in and the `api` service answers 201 on `POST /api/scores` (routed through Caddy at `http://localhost:8080`)
 
 **WHEN**
 * The player activates the submit control once
@@ -1721,7 +1721,7 @@ SO THAT I always know the state of my submission and never accidentally submit t
 **Scenario ID**: GAMEPLAY-STORY-006-S2
 
 **GIVEN**
-* The `api` container is stopped (a GET to `http://localhost:8000/openapi.json` fails)
+* The `api` container is stopped (a GET to `http://localhost:8080/api/openapi.json` fails)
 * The player activates the submit control
 
 **WHEN**
@@ -2463,4 +2463,636 @@ GAMEPLAY-FE-007.4    (vulnerability-end transition enforced through
 GAMEPLAY-STORY-007   (end-to-end: ghosts spread from box, never stack,
                       never get stuck, blue window ends at exactly
                       tick 48 in Renderer colour, 0 network calls)
+```
+
+---
+
+# GAMEPLAY-STORY-008: Leaderboard view and game controls
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `03-context-and-scope.md` §"Business Context" (player submits a score and reads results)
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client ("Submits the score with the ID token and reads the leaderboard; translates between contexts"), Renderer ("Draws the current game state to the HTML5 Canvas"), Game Engine
+- `06-runtime-view.md` §"View the leaderboard without login" ("returns them to the API Client for display"); §"Log in with Google Sign-In" ("The API Client redirects the player to Google Sign-In"); §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization" ("The SPA stores no client secret and keeps the ID token only for the current session"); §"Error Handling"
+- `09-architecture-decisions.md` ADR-002 ("game state is lost on reload" — New game must reset state without reloading the page); ADR-003 ("Delegate all login to Google Sign-In")
+- `10-quality-requirements.md` Q2
+
+---
+
+## Decisions
+
+1. **Single leaderboard section.** The page contains exactly one `<section class="leaderboard-panel">` element, rendered unconditionally in the JSX tree at all times. The "Leaderboard" button scrolls that section into view or toggles its visibility; it never mounts a second copy. Any component that previously rendered a leaderboard on button-click must be refactored to scroll-or-reveal instead of mount.
+
+2. **Leaderboard table structure.** The leaderboard section contains a `<table class="leaderboard-table">` with a `<thead>` row of four cells (`Rank`, `Player`, `Score`, `Time`) and a `<tbody>` of data rows. When the API returns an empty list the `<tbody>` contains one row with a single cell spanning all four columns: "No scores yet". When the fetch fails the `<tbody>` shows "Could not load leaderboard". Rank is a 1-based index from the array position; no double numbering (no `<ol>` inside a table cell).
+
+3. **Leaderboard refresh.** `APIClient.loadLeaderboard()` is called on two triggers: (a) immediately after a 201 response to a score submission, and (b) when "New game" is activated. No page reload occurs.
+
+4. **Game-over panel visibility.** The panel showing the final score, the submit-score control, the "Leaderboard" button, and the "New game" button is rendered whenever `isGameOver === true`. Opening the leaderboard section does not unmount this panel.
+
+5. **New game button.** A `<button class="new-game-btn">New game</button>` is present during active play (when `isGameOver === false`) and during the game-over state (when `isGameOver === true`). Activating it at any point resets the game to score 0, `STARTING_LIVES` = 3, ghosts in their start tiles inside the box, all pellets restored, and `isGameOver = false`. It does not sign the player out and does not submit any score.
+
+6. **Sign-out button.** A `<button class="sign-out-btn">Sign out</button>` is rendered only when `APIClient.isSignedIn()` returns `true`. It calls `google.accounts.id.disableAutoSelect()` on the real Google Sign-In library (the test injects a fake) and then drops the in-memory token so `APIClient.isSignedIn()` returns `false`. The player's display name (from the ID token's `name` claim) is shown in a `<span class="player-name">` while signed in; the span is absent when signed out. Sign-out does not modify game state (score, lives, ghosts, game-over flag) or submit any score.
+
+7. **Submit score after sign-out.** After a successful sign-out, if the player activates the submit-score control, the API Client must require sign-in first (same flow as an unsigned player, per LEADERBOARD-FE-001.1).
+
+---
+
+## Open Questions
+
+**OQ-008-001 — `google.accounts.id` injection in tests.**
+The real `window.google.accounts.id.disableAutoSelect` is not present in a Vitest/jsdom environment. The sign-out sub-story injects a fake `googleSignIn` dependency so the test can verify the call without importing the real SDK. Confirm whether the existing API Client already abstracts the Google SDK behind an injectable interface, or whether a new thin wrapper is needed. This must be resolved before GAMEPLAY-FE-008.3 is implemented.
+
+---
+
+## Original Story
+
+AS A player
+I WANT to see exactly one leaderboard section that reloads after submission and on new game, to have "New game" available at all times, and to be able to sign out without losing my game state
+SO THAT I never see duplicate UI, the leaderboard is always current, and I control my session independently of my game
+
+### SCENARIO 1: One leaderboard section, correct table structure (happy path)
+
+**Scenario ID**: GAMEPLAY-STORY-008-S1
+
+**GIVEN**
+* The SPA is running at `http://localhost:8080` and `GET /api/leaderboard` returns two entries
+
+**WHEN**
+* The player clicks "Leaderboard"
+
+**THEN**
+* Exactly one `<section class="leaderboard-panel">` element is present in the DOM
+* The `<table class="leaderboard-table">` has a `<thead>` with cells "Rank", "Player", "Score", "Time"
+* The `<tbody>` contains exactly 2 rows; the first row shows rank 1 and the highest score
+* No double numbering (no `1. 1.` pattern anywhere in the table)
+
+### SCENARIO 2: Leaderboard reloads after submission; game-over panel stays visible
+
+**Scenario ID**: GAMEPLAY-STORY-008-S2
+
+**GIVEN**
+* A game ended and the player submitted a score that returned 201
+* The game-over panel was visible before submission
+
+**WHEN**
+* The 201 response is processed
+
+**THEN**
+* `APIClient.loadLeaderboard()` is called exactly once more (the reload)
+* The leaderboard table shows the updated entries
+* The game-over panel (final score, submit control, "Leaderboard" button, "New game" button) is still visible
+
+### SCENARIO 3: "New game" resets state and reloads the leaderboard
+
+**Scenario ID**: GAMEPLAY-STORY-008-S3
+
+**GIVEN**
+* The game is in the game-over state with score 500 and 0 lives
+* The leaderboard is showing stale data
+
+**WHEN**
+* The player activates "New game"
+
+**THEN**
+* Score resets to 0, lives reset to `STARTING_LIVES` = 3, all pellets are restored, ghosts return to their start tiles, `isGameOver` = false — without a page reload
+* `APIClient.loadLeaderboard()` is called exactly once (the reload on new game)
+
+### SCENARIO 4: Sign-out drops the token and shows the player name while signed in
+
+**Scenario ID**: GAMEPLAY-STORY-008-S4
+
+**GIVEN**
+* The player is signed in and `<span class="player-name">` shows their display name
+* The game is in progress (not game over)
+
+**WHEN**
+* The player activates "Sign out"
+
+**THEN**
+* `APIClient.isSignedIn()` returns `false`
+* `google.accounts.id.disableAutoSelect()` was called exactly once (via the injected fake)
+* `<button class="sign-out-btn">` is no longer present in the DOM
+* `<span class="player-name">` is no longer present in the DOM
+* The game state (score, lives, ghost positions, game-over flag) is unchanged
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story extends the existing Game Client SPA; no new container, build step, volume, event, or monitoring configuration is required. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — this story is entirely within the Game Client. The only backend interaction is `GET /api/leaderboard` (already specified in LEADERBOARD-STORY-002) and `POST /api/scores` (LEADERBOARD-STORY-001). No new server-side component is added (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-008.1: Enforce a single leaderboard section with correct table structure
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Renderer context (SPA view)
+- `06-runtime-view.md` §"View the leaderboard without login"
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- Decision rules 1, 2
+
+AS A player
+I WANT the SPA to render exactly one `<section class="leaderboard-panel">` containing a `<table class="leaderboard-table">` with the correct thead, data rows, empty-state row, and error-state row
+SO THAT the leaderboard is never duplicated, rank numbers are never doubled, and missing or failed data has a clear message
+
+#### SCENARIO 1: Table renders correct thead and data rows (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S1
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` resolves with `[{ rank: 1, name: "Alice", score: 1200, playTime: 60 }, { rank: 2, name: "Bob", score: 900, playTime: 45 }]` (Vitest / `renderToStaticMarkup` environment)
+
+**WHEN**
+* The leaderboard section renders
+
+**THEN**
+* Exactly one `<section class="leaderboard-panel">` exists in the output
+* The `<thead>` row contains cells with text "Rank", "Player", "Score", "Time" in that order
+* The `<tbody>` contains exactly 2 `<tr>` elements
+* The first `<tr>` contains cells "1", "Alice", "1200", and the play-time value
+* No `<ol>` element appears inside the table
+
+#### SCENARIO 2: Empty leaderboard shows "No scores yet" (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S2
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` resolves with `[]`
+
+**WHEN**
+* The leaderboard section renders
+
+**THEN**
+* The `<tbody>` contains exactly one `<tr>` with a cell whose text is "No scores yet"
+* The `<thead>` is still rendered with all four column headers
+
+#### SCENARIO 3: Fetch failure shows "Could not load leaderboard" (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S3
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` rejects with a network error
+
+**WHEN**
+* The leaderboard section renders
+
+**THEN**
+* The `<tbody>` contains exactly one `<tr>` with a cell whose text is "Could not load leaderboard"
+* No uncaught exception propagates
+
+#### SCENARIO 4: "Leaderboard" button does not add a second section (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S4
+
+**GIVEN**
+* The page has rendered once and the leaderboard section is already present
+
+**WHEN**
+* The "Leaderboard" button is activated
+
+**THEN**
+* The DOM still contains exactly one `<section class="leaderboard-panel">`
+* The section is scrolled into view or becomes visible (a `scrollIntoView` call or a visibility class change is recorded on the section element)
+
+---
+
+### GAMEPLAY-FE-008.2: Leaderboard reload after submission and on "New game"
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client
+- `06-runtime-view.md` §"Play a game and submit the score"; §"View the leaderboard without login"
+- Decision rules 3, 4, 5
+
+AS A player
+I WANT `APIClient.loadLeaderboard()` called automatically after a successful submission (201) and when I start a new game, so the leaderboard always reflects the latest scores
+SO THAT I see my own entry in the table as soon as it is stored, and so stale data is cleared when I start fresh
+
+#### SCENARIO 1: 201 response triggers exactly one leaderboard reload (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.2-S1
+
+**GIVEN**
+* `APIClient.submitScore()` resolves with HTTP 201 (fake fetch, Vitest environment)
+* `APIClient.loadLeaderboard` is a spy
+
+**WHEN**
+* The submission callback processes the 201 response
+
+**THEN**
+* `loadLeaderboard` has been called exactly once since the 201 arrived
+* The game-over panel (`isGameOver === true`) is still mounted
+
+#### SCENARIO 2: "New game" triggers a leaderboard reload and resets game state (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.2-S2
+
+**GIVEN**
+* `APIClient.loadLeaderboard` is a spy
+* The game is in the game-over state (score 500, lives 0)
+
+**WHEN**
+* The "New game" button is activated
+
+**THEN**
+* `loadLeaderboard` is called exactly once
+* The game state reflects score 0, lives 3, `isGameOver = false` — without a page reload (the same component instance is still mounted)
+
+#### SCENARIO 3: "New game" button is present during active play (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.2-S3
+
+**GIVEN**
+* The game is running (`isGameOver === false`, score 100, lives 2)
+
+**WHEN**
+* The component renders
+
+**THEN**
+* A `<button class="new-game-btn">` with text "New game" is present in the output
+* Activating it resets the game to score 0, lives 3, `isGameOver = false`
+
+---
+
+### GAMEPLAY-FE-008.3: Sign-in state display and sign-out
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client ("Submits the score with the ID token and reads the leaderboard; translates between contexts")
+- `06-runtime-view.md` §"Log in with Google Sign-In"
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization" ("The SPA stores no client secret and keeps the ID token only for the current session")
+- `09-architecture-decisions.md` ADR-003
+- Decision rules 6, 7
+
+AS A player
+I WANT to see my name and a "Sign out" button only when I am signed in, and to have sign-out drop my token without changing my game state or submitting a score
+SO THAT I control my session independently of the game and the page never shows stale auth state
+
+#### SCENARIO 1: Player name and sign-out button appear when signed in (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S1
+
+**GIVEN**
+* `APIClient.isSignedIn()` returns `true` and the display name is "Alice" (Vitest / `renderToStaticMarkup`, fake sign-in state)
+
+**WHEN**
+* The component renders
+
+**THEN**
+* A `<span class="player-name">` with text "Alice" is present in the output
+* A `<button class="sign-out-btn">` with text "Sign out" is present in the output
+
+#### SCENARIO 2: Player name and sign-out button are absent when signed out (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S2
+
+**GIVEN**
+* `APIClient.isSignedIn()` returns `false`
+
+**WHEN**
+* The component renders
+
+**THEN**
+* No `<span class="player-name">` is present in the output
+* No `<button class="sign-out-btn">` is present in the output
+
+#### SCENARIO 3: Activating "Sign out" drops the token and calls disableAutoSelect (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S3
+
+**GIVEN**
+* `APIClient.isSignedIn()` returns `true` with display name "Alice"
+* A fake `googleSignIn` object with a `disableAutoSelect` spy is injected
+* The game is in progress: score 300, lives 2, `isGameOver = false`
+
+**WHEN**
+* The "Sign out" button is activated
+
+**THEN**
+* The injected `disableAutoSelect` spy was called exactly once
+* `APIClient.isSignedIn()` returns `false`
+* The game state is unchanged: score 300, lives 2, `isGameOver = false`
+* No POST to `/api/scores` was made
+
+#### SCENARIO 4: Submit score after sign-out requires sign-in (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S4
+
+**GIVEN**
+* The player just signed out (`APIClient.isSignedIn()` is `false`)
+* The game is in the game-over state with a final score available
+
+**WHEN**
+* The player activates the submit-score control
+
+**THEN**
+* The API Client does not send a POST
+* The SPA shows the sign-in prompt (same state as an unsigned player per LEADERBOARD-FE-001.1)
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-008.1    (single leaderboard section + correct table structure)
+       ↓
+GAMEPLAY-FE-008.2    (leaderboard reload after 201 + on new game;
+                      new-game state reset; new-game button always visible)
+       ↓
+GAMEPLAY-FE-008.3    (sign-in state display + sign-out)
+       ↓
+GAMEPLAY-STORY-008   (end-to-end: one leaderboard section in browser,
+                      reload after 201, new game resets state,
+                      sign-out drops token without changing game)
+```
+
+---
+
+# GAMEPLAY-STORY-009: Dark arcade theme
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer ("Draws the current game state to the HTML5 Canvas"), Game Client ("Runs the game loop, renders the maze, handles input, computes the score, and talks to the API")
+- `08-cross-cutting-concepts.md` §"Testing Approach" ("Vitest unit tests for the Game Engine, Maze, Ghost AI, and Scoring, with no canvas or browser required. The Renderer and Input Handler get only thin integration checks.")
+- `09-architecture-decisions.md` ADR-001 §"Frontend" (React 18 SPA, TypeScript); ADR-002 ("Game logic must be written in TypeScript and kept separate from rendering")
+- `10-quality-requirements.md` Q2
+
+---
+
+## Decisions
+
+1. **Colour palette — CSS custom properties.** All colours are declared as CSS custom properties in one stylesheet file (e.g. `src/styles/arcade.css`). No colour value is hardcoded as an inline `style` prop in any component. The palette constants are:
+
+   | Variable | Value |
+   |----------|-------|
+   | `--color-bg` | `#000000` |
+   | `--color-text` | `#e0e0e0` |
+   | `--color-accent` | `#ffcc00` |
+   | `--color-btn-hover` | `#ffd700` |
+   | `--color-row-alt` | `#111111` |
+   | `--color-border` | `#333333` |
+
+2. **Typography.** Headings and button labels use the `--color-accent` value. Body text uses `--color-text`. These are achieved through CSS rules in the same stylesheet, not through inline styles.
+
+3. **Layout.** The game board (canvas) is centered horizontally. The leaderboard table occupies at most the width of the canvas (`max-width` matching the canvas width). No horizontal scrollbar appears at 800 px viewport width or wider; this is verified by checking the absence of `overflow-x: scroll` or `overflow-x: auto` on the `<body>` and by asserting the computed stylesheet contains no such rule for screens ≥ 800 px.
+
+4. **Table readability.** Leaderboard rows alternate background between `--color-bg` and `--color-row-alt` (zebra rows) OR borders use `--color-border`. At least one of these is declared in the stylesheet.
+
+5. **Button states.** Buttons declare a `:hover` rule using `--color-btn-hover` and a `:focus-visible` rule with a visible outline (minimum `outline-width: 2px`). These rules are present in the stylesheet text.
+
+6. **Class name contract.** The following class names are used by the components (required for testability):
+   - `game-wrapper` — the root container div
+   - `game-board` — the `<canvas>` element's wrapper or the canvas itself
+   - `leaderboard-panel` — the leaderboard section (defined in GAMEPLAY-STORY-008)
+   - `leaderboard-table` — the `<table>` (defined in GAMEPLAY-STORY-008)
+   - `new-game-btn` — the new-game button (defined in GAMEPLAY-STORY-008)
+   - `sign-out-btn` — the sign-out button (defined in GAMEPLAY-STORY-008)
+   - `player-name` — the signed-in player name span (defined in GAMEPLAY-STORY-008)
+   These names may not be changed in this story; if they conflict with existing code, that must be noted as an Open Question before implementation.
+
+7. **Canvas colours.** The Canvas drawing colours (PacMan yellow, ghost colours, maze wall colour, pellet colour) are already defined as constants in the Game Engine / Renderer TypeScript (`PACMAN_COLOR`, `GHOST_COLOR`, `VULNERABLE_COLOR`). They are not changed by this story.
+
+8. **Contrast.** The declared palette must satisfy WCAG AA large-text contrast between `--color-accent` (`#ffcc00`) on `--color-bg` (`#000000`), which yields a contrast ratio > 7:1. This is stated as a constant; no browser is required to verify it.
+
+---
+
+## Open Questions
+
+**OQ-009-001 — Existing inline styles.**
+If any component currently uses inline `style` props with colour values, they must be replaced by CSS class rules before this story is complete. The existence of such inline styles must be checked in the codebase before implementation begins. Flag any conflicts here.
+
+**OQ-009-002 — Font import.**
+A monospace or arcade-style font (e.g. `'Courier New'` or a Google Font) would strengthen the theme, but importing a web font adds an external dependency and a network request at load time. Decide whether a system monospace font is sufficient or whether a web font import is acceptable before GAMEPLAY-FE-009.1 is implemented.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the game page to use a dark arcade look (black background, yellow accents, centered board, readable table) with all colours declared as CSS variables in one stylesheet
+SO THAT the visual style is consistent, maintainable, and verifiable without opening a browser
+
+### SCENARIO 1: Stylesheet declares all required CSS variables
+
+**Scenario ID**: GAMEPLAY-STORY-009-S1
+
+**GIVEN**
+* The arcade stylesheet file is read as raw text (no browser required)
+
+**WHEN**
+* The raw text is searched for each required variable name
+
+**THEN**
+* All six variables (`--color-bg`, `--color-text`, `--color-accent`, `--color-btn-hover`, `--color-row-alt`, `--color-border`) are declared with their specified values in the stylesheet text
+
+### SCENARIO 2: Components use the specified class names; no inline colour values
+
+**Scenario ID**: GAMEPLAY-STORY-009-S2
+
+**GIVEN**
+* The component source files are read as raw text
+
+**WHEN**
+* Each source file is searched for inline `style` props containing a colour value (hex string or `rgb(...)`)
+
+**THEN**
+* No inline colour value is found in any component source file
+* The class names `game-wrapper`, `game-board`, `leaderboard-panel`, `leaderboard-table`, `new-game-btn`, `sign-out-btn`, `player-name` each appear in at least one component source file
+
+### SCENARIO 3: Stylesheet contains button hover and focus rules
+
+**Scenario ID**: GAMEPLAY-STORY-009-S3
+
+**GIVEN**
+* The arcade stylesheet file is read as raw text
+
+**WHEN**
+* The raw text is searched for button state rules
+
+**THEN**
+* At least one `:hover` rule references `--color-btn-hover` or the value `#ffd700`
+* At least one `:focus-visible` rule declares `outline-width` of `2px` or greater
+
+### SCENARIO 4: Stylesheet contains a zebra or border rule for the leaderboard table
+
+**Scenario ID**: GAMEPLAY-STORY-009-S4
+
+**GIVEN**
+* The arcade stylesheet file is read as raw text
+
+**WHEN**
+* The raw text is searched for table row rules
+
+**THEN**
+* At least one of the following is present: a rule targeting `.leaderboard-table tr:nth-child(even)` or `.leaderboard-table tr:nth-child(odd)` with `--color-row-alt`, OR a rule targeting `.leaderboard-table td` or `.leaderboard-table th` with `border` using `--color-border`
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story adds and modifies static source files only. No new container, build step, volume, event topic, or monitoring configuration is introduced. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — theming is entirely within the Game Client; no server-side component is involved (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-009.1: Create the arcade stylesheet with the required CSS variables and rules
+
+**Architecture References**:
+- `09-architecture-decisions.md` ADR-001 §"Frontend" (React 18 SPA, TypeScript)
+- Decision rules 1, 2, 3, 4, 5
+
+AS A developer
+I WANT one stylesheet file (`src/styles/arcade.css`) that declares all six colour variables, applies them to body background and text, centers the game board, provides a leaderboard with zebra rows or borders, and declares hover and focus rules on buttons
+SO THAT every component that imports this stylesheet gets a consistent dark arcade look without any inline colour values, verifiable by reading the stylesheet as raw text
+
+#### SCENARIO 1: Stylesheet declares all six colour variables with correct values (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S1
+
+**GIVEN**
+* `fs.readFileSync('src/styles/arcade.css', 'utf-8')` is called in a Vitest test (Node 20, no browser)
+
+**WHEN**
+* The raw text is checked for each variable declaration
+
+**THEN**
+* The text contains `:root {` or a selector block that declares all of:
+  `--color-bg: #000000`, `--color-text: #e0e0e0`, `--color-accent: #ffcc00`, `--color-btn-hover: #ffd700`, `--color-row-alt: #111111`, `--color-border: #333333`
+
+#### SCENARIO 2: Stylesheet contains body background and text rules (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S2
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for body-level rules
+
+**THEN**
+* A rule targeting `body` or `html` sets `background` or `background-color` to `var(--color-bg)` or `#000000`
+* A rule targeting `body` or `html` sets `color` to `var(--color-text)` or `#e0e0e0`
+
+#### SCENARIO 3: Stylesheet contains a centering rule for the game board (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S3
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for centering rules
+
+**THEN**
+* A rule targeting `.game-board` or `.game-wrapper` declares `margin: 0 auto` or `display: flex` with `justify-content: center`
+
+#### SCENARIO 4: Stylesheet contains hover and focus rules for buttons (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S4
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for button state rules
+
+**THEN**
+* A `:hover` selector on a button class or the `button` element sets background or color to `var(--color-btn-hover)` or `#ffd700`
+* A `:focus-visible` selector on a button class or the `button` element sets `outline-width` to `2px` or more
+
+#### SCENARIO 5: Stylesheet contains a leaderboard zebra or border rule (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S5
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for table rules
+
+**THEN**
+* At least one of the following is true:
+  - A rule matching `.leaderboard-table tr:nth-child(even)` or `.leaderboard-table tr:nth-child(odd)` sets background to `var(--color-row-alt)` or `#111111`
+  - A rule matching `.leaderboard-table td` or `.leaderboard-table th` declares a `border` property referencing `var(--color-border)` or `#333333`
+
+---
+
+### GAMEPLAY-FE-009.2: Apply class names to all components
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer, Game Client
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- Decision rules 6, 7
+
+AS A developer
+I WANT every component to carry the class names specified in Decision 6 and to import `arcade.css`, with no inline colour values anywhere in the component source files
+SO THAT the stylesheet rules apply correctly and the colour palette is the single source of truth
+
+#### SCENARIO 1: Required class names appear in component source files (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.2-S1
+
+**GIVEN**
+* The component source files in `src/` are read as raw text in a Vitest test (Node 20, no browser)
+
+**WHEN**
+* Each required class name is searched across the raw text of all component files
+
+**THEN**
+* `game-wrapper` appears in at least one file
+* `game-board` appears in at least one file
+* `leaderboard-panel` appears in at least one file
+* `leaderboard-table` appears in at least one file
+* `new-game-btn` appears in at least one file
+* `sign-out-btn` appears in at least one file
+* `player-name` appears in at least one file
+
+#### SCENARIO 2: No inline colour values in component source files (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.2-S2
+
+**GIVEN**
+* The component source files are read as raw text
+
+**WHEN**
+* Each file is searched for the pattern `style=` followed by a hex colour (`#[0-9a-fA-F]{3,6}`) or `rgb(...)` within the same attribute value
+
+**THEN**
+* No such pattern is found in any component file
+* The pattern `import.*arcade.css` appears in at least one component or entry file
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-009.1    (arcade.css — variables, body rules, centering,
+                      table zebra/border, button hover/focus)
+       ↓
+GAMEPLAY-FE-009.2    (class names on all components; arcade.css imported;
+                      no inline colours)
+       ↓
+GAMEPLAY-STORY-009   (end-to-end: stylesheet raw text declares all variables;
+                      components use class names; no inline colours;
+                      no horizontal scroll at 800 px)
 ```

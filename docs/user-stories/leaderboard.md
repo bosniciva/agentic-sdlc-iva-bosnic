@@ -814,7 +814,7 @@ SO THAT I can see how my score compares with other players at any time
 * The player opens the leaderboard view in the SPA
 
 **THEN**
-* The API Client sends a GET to `http://localhost:8000/leaderboard` with no Authorization header
+* The API Client sends a GET to `/api/leaderboard` (through Caddy at `http://localhost:8080`) with no Authorization header
 * The response is HTTP 200
 * The SPA shows 3 entries ranked 1200 (rank 1), 900 (rank 2), 500 (rank 3) with display name and play time
 
@@ -1017,7 +1017,7 @@ SO THAT I can view rankings without authenticating
 * `APIClient.loadLeaderboard()` is called
 
 **THEN**
-* The outgoing GET request to `http://localhost:8000/leaderboard` contains no Authorization header
+* The outgoing GET request to `/api/leaderboard` (through Caddy at `http://localhost:8080`) contains no Authorization header
 * The returned array has 3 entries with `rank`, `display_name`, `score`, `play_time_seconds`
 * No sign-in flow is triggered
 
@@ -1134,7 +1134,7 @@ SO THAT only verified players enter the leaderboard and I am not stuck after a f
 * A final score and play time exist (GAMEPLAY-STORY-005 complete)
 
 **WHEN**
-* The API Client POSTs to `http://localhost:8000/scores` with the expired token
+* The API Client POSTs to `/api/scores` (through Caddy at `http://localhost:8080`) with the expired token
 
 **THEN**
 * The response is HTTP 401 with a `detail` field
@@ -1274,7 +1274,7 @@ SO THAT I can recover from an expired or invalid token instead of being stuck, w
 * 5 seconds pass with no player action
 
 **THEN**
-* 0 further POST requests to `http://localhost:8000/scores` have been made
+* 0 further POST requests to `/api/scores` have been made
 * The prompt remains visible until the player chooses to sign in again
 
 #### SCENARIO 3: A re-sign-in and resubmission succeeds after a 401 (R3)
@@ -1352,12 +1352,12 @@ SO THAT the leaderboard contains only plausible results and I understand why a s
 **Scenario ID**: LEADERBOARD-STORY-004-S1
 
 **GIVEN**
-* The `api` service is running on `http://localhost:8000`
+* The `api` service is running (`http://localhost:8080` via Caddy)
 * The player is signed in with a valid ID token
 * The submission payload has `score = 6000` and `play_time_seconds = 120`
 
 **WHEN**
-* The API Client POSTs to `http://localhost:8000/scores`
+* The API Client POSTs to `/api/scores`
 
 **THEN**
 * The response is HTTP 422 with a `detail` field that references `score` as a plausibility rejection
@@ -1374,7 +1374,7 @@ SO THAT the leaderboard contains only plausible results and I understand why a s
 * The submission payload has `score = 5800` (every pellet, every power pellet, all 16 ghost eats) and `play_time_seconds = 600`
 
 **WHEN**
-* The API Client POSTs to `http://localhost:8000/scores`
+* The API Client POSTs to `/api/scores`
 
 **THEN**
 * The response is HTTP 201 and exactly one row is written
@@ -1523,7 +1523,7 @@ SO THAT I understand the refusal and the API is not spammed with a score that ca
 * 5 seconds pass with no player action
 
 **THEN**
-* 0 further POST requests to `http://localhost:8000/scores` have been made
+* 0 further POST requests to `/api/scores` have been made
 * The rejection message remains visible
 
 ---
@@ -1540,5 +1540,5 @@ LEADERBOARD-FE-004.1    (422 handling: show reason, no retry)
        ↓
 LEADERBOARD-STORY-004   (end-to-end: implausible score rejected with the
                         reason shown; a 5800 maximum game accepted on
-                        http://localhost:8000)
+                        http://localhost:8080)
 ```
