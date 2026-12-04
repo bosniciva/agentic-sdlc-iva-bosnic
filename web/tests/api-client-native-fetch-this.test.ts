@@ -22,7 +22,7 @@ interface NativeFetchCall {
   thisArg: unknown;
 }
 
-test("#13-S4: given real APIClient built with ONLY a fake SignInProvider (no injected fetch) and globalThis.fetch stubbed to throw TypeError unless called with this === globalThis (like a browser) when loadLeaderboard() and submitScore() are called then both reach the stub with correct this and succeed", async () => {
+test("LEADERBOARD-FE-002.1: given real APIClient built with ONLY a fake SignInProvider (no injected fetch) and globalThis.fetch stubbed to throw TypeError unless called with this === globalThis (like a browser) when loadLeaderboard() and submitScore() are called then both reach the stub with correct this and succeed #13-S4", async () => {
   // GIVEN
   const originalFetch = globalThis.fetch;
   const calls: NativeFetchCall[] = [];
@@ -51,7 +51,7 @@ test("#13-S4: given real APIClient built with ONLY a fake SignInProvider (no inj
     const client = new APIClient({ signIn: async () => "fake-id-token-abc123" });
     await client.signIn();
 
-    // WHEN — no injected fetch anywhere
+    // WHEN
     const entries = await client.loadLeaderboard(); // must not reject
     const message = await client.submitScore(100, 30); // must not return generic failure
 
