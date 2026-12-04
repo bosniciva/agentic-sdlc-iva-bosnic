@@ -98,9 +98,9 @@ sphinx-build -W --keep-going -b html docs docs/_build/html
 
 ## Course progress
 
-- [x] Module 1: Architecture
-- [x] Module 2: Requirements
-- [x] Module 3: Git and PR workflow
+- [x] Module 1: Git workflow agent (Kiro CLI)
+- [x] Module 2: Architecture (arc42, C4)
+- [x] Module 3: Requirements (user stories)
 - [x] Module 4: CI/CD
 - [x] Module 5: TDD/BDD multi-agent implementation
 - [x] Module 6: Final project
