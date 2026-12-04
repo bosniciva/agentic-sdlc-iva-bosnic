@@ -16,7 +16,7 @@ const SOURCES = import.meta.glob("../src/**/*.{ts,tsx}", {
   eager: true,
 }) as Record<string, string>;
 
-test("#13-S3: given the real production wiring when scanning all browser code then no call to http://localhost:8000 exists and every API URL derives from the single API_BASE_URL constant", () => {
+test("LEADERBOARD-FE-001.2: given the real production wiring when scanning all browser code then no call to http://localhost:8000 exists and every API URL derives from the single API_BASE_URL constant #13-S3", () => {
   // GIVEN
   const entries = Object.entries(SOURCES);
 
