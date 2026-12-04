@@ -9,9 +9,10 @@ scenarios, strict TDD/BDD, and CI/CD evidence on every push.
 ## What it does
 
 - **Game (web):** React + TypeScript SPA. PacMan, maze, pellets, power pellets,
-  scoring, ghosts and lives.
-- **Leaderboard (api):** FastAPI service. Verifies the Google ID token, applies
-  plausibility checks to submitted scores and stores them in SQLite.
+  scoring, ghosts with distinct behaviours, lives, game over, new game.
+- **Sign-in and leaderboard (api):** FastAPI service. Verifies the Google ID token
+  against Google's signing keys, applies plausibility checks to submitted scores
+  and stores them in SQLite. The web app shows the ranking as a table.
 - **Deployment:** everything runs on localhost in Docker containers.
 
 ## Run it
@@ -30,15 +31,26 @@ docker compose up --build
 
 Scores are kept in the `gamedb` Docker volume and survive
 `docker compose restart api`. Logs: `docker compose logs -f api`.
-
-Optional environment variables (defaults are for local development):
-
-| Variable         | Default                         |
-|------------------|---------------------------------|
-| `OIDC_ISSUER`    | `https://accounts.google.com`   |
-| `OIDC_CLIENT_ID` | `local-dev-client-id`           |
-
 Stop and remove: `docker compose down` (add `-v` to delete the stored scores).
+
+### Google sign-in
+
+Submitting a score needs a Google account. `compose.yaml` already contains the
+project's public OAuth client ID, so the command above works without extra setup.
+The OAuth app is in testing mode: only Google accounts added as test users can
+sign in. If your account cannot sign in, ask the author to add it. Playing the
+game and viewing the leaderboard need no sign-in.
+
+To use your own OAuth client, copy `.env.example` to `.env`, set
+`VITE_GOOGLE_CLIENT_ID` to your client ID (authorized JavaScript origin
+`http://localhost:8080`) and rebuild with
+`docker compose up --build --force-recreate`.
+
+| Variable                | Meaning                                                   |
+|-------------------------|-----------------------------------------------------------|
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID, baked into the web build          |
+| `OIDC_CLIENT_ID`        | Same value; the api checks it as the token audience       |
+| `OIDC_ISSUER`           | Default `https://accounts.google.com`                     |
 
 ## Run the tests
 
@@ -58,9 +70,11 @@ tests/               pytest unit and e2e tests
 web/                 React + Vite SPA and Vitest tests
 docs/architecture/   arc42 architecture documentation
 docs/user-stories/   stories, scenarios and status
-.kiro/agents/        AI agent configurations
+.kiro/agents/        Kiro CLI agent configurations
+.opencode/agents/    OpenCode agent configurations
 .github/workflows/   CI and docs deploy
 compose.yaml         api + web on localhost
+.env.example         example configuration (copy to .env)
 ```
 
 ## How it was built
@@ -93,8 +107,8 @@ sphinx-build -W --keep-going -b html docs docs/_build/html
 
 ## Authorship
 
-Developed with AI agents (Kiro CLI). Commits authored by Claude carry a
-`Co-authored-by` trailer.
+Developed with AI agents (Kiro CLI and OpenCode). Commits authored by Claude
+carry a `Co-authored-by` trailer.
 
 ## License
 
