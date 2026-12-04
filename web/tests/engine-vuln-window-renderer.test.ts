@@ -20,7 +20,7 @@ import { VULNERABLE_TICKS } from "../src/constants";
 const LAYOUT = ["#Po...#GGGG#"];
 
 describe("bug: ghostStates.vulnerable in drawFrame after window expires", () => {
-  test("given power pellet on frame 1 when frame VULNERABLE_TICKS runs then drawFrame sees vulnerable=true; when frame VULNERABLE_TICKS + 1 runs then drawFrame sees vulnerable=false for all ghosts", () => {
+  test("GAMEPLAY-FE-007.4: given power pellet on frame 1 when frame VULNERABLE_TICKS runs then drawFrame sees vulnerable=true; when frame VULNERABLE_TICKS + 1 runs then drawFrame sees vulnerable=false for all ghosts", () => {
     // GIVEN
     const maze = new Maze(LAYOUT);
     const scoring = new Scoring();
