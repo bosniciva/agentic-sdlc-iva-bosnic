@@ -41,7 +41,7 @@ interface NativeFetchCall {
   thisArg: unknown;
 }
 
-test("#13-S5: given real production wiring App builds (APIClient with default native fetch; LeaderboardScreen; SubmissionPanel) and globalThis.fetch stubbed to throw unless this === globalThis when the leaderboard loads and the score is submitted then both call the stub with correct this and URLs /api/leaderboard and /api/scores", async () => {
+test("GAMEPLAY-STORY-006: given real production wiring App builds (APIClient with default native fetch; LeaderboardScreen; SubmissionPanel) and globalThis.fetch stubbed to throw unless this === globalThis when the leaderboard loads and the score is submitted then both call the stub with correct this and URLs /api/leaderboard and /api/scores #13-S5", async () => {
   // GIVEN
   const originalFetch = globalThis.fetch;
   const calls: NativeFetchCall[] = [];
