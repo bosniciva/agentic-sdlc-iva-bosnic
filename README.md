@@ -103,7 +103,7 @@ sphinx-build -W --keep-going -b html docs docs/_build/html
 - [x] Module 3: Git and PR workflow
 - [x] Module 4: CI/CD
 - [x] Module 5: TDD/BDD multi-agent implementation
-- [ ] Module 6: Final project
+- [x] Module 6: Final project
 
 ## Authorship
 
