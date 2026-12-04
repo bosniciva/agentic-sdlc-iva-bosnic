@@ -14,19 +14,19 @@
 
 | Story ID | Title | Domain | Priority | Status | Bundle |
 |----------|-------|--------|----------|--------|--------|
-| GAMEPLAY-STORY-001 | Move PacMan through the maze | GAMEPLAY | Core | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-002 | Eat pellets and earn points | GAMEPLAY | Core | Approved | [gameplay.md](./gameplay.md) |
-| LEADERBOARD-STORY-001 | Submit a score | LEADERBOARD | Core | Approved | [leaderboard.md](./leaderboard.md) |
-| GAMEPLAY-STORY-003 | Ghosts chase PacMan and a collision costs a life | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-004 | Power pellet makes ghosts vulnerable | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-005 | Game over with final score | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
-| LEADERBOARD-STORY-002 | View the leaderboard | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
-| LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
-| LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Approved | [leaderboard.md](./leaderboard.md) |
-| GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-007 | Ghost behaviour — BFS pathing, personalities, release and frightened movement | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-008 | Leaderboard view and game controls | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-009 | Dark arcade theme | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-001 | Move PacMan through the maze | GAMEPLAY | Core | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-002 | Eat pellets and earn points | GAMEPLAY | Core | Implemented | [gameplay.md](./gameplay.md) |
+| LEADERBOARD-STORY-001 | Submit a score | LEADERBOARD | Core | Implemented | [leaderboard.md](./leaderboard.md) |
+| GAMEPLAY-STORY-003 | Ghosts chase PacMan and a collision costs a life | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-004 | Power pellet makes ghosts vulnerable | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-005 | Game over with final score | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| LEADERBOARD-STORY-002 | View the leaderboard | LEADERBOARD | Supporting | Implemented | [leaderboard.md](./leaderboard.md) |
+| LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | Implemented | [leaderboard.md](./leaderboard.md) |
+| LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Implemented | [leaderboard.md](./leaderboard.md) |
+| GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-007 | Ghost behaviour — BFS pathing, personalities, release and frightened movement | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-008 | Leaderboard view and game controls | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-009 | Dark arcade theme | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 
 ---
 
