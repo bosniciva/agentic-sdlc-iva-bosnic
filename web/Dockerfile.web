@@ -1,0 +1,23 @@
+# GAMEPLAY-INFRA-001.1 — build the Vite SPA with Node 20, serve with Caddy.
+FROM node:20-slim AS build
+
+WORKDIR /app
+
+# Dependencies first (cached layer)
+COPY package.json package-lock.json ./
+RUN npm ci
+
+# Google OAuth client ID at BUILD time (not a secret; never commit real value)
+ARG VITE_GOOGLE_CLIENT_ID=""
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
+
+COPY tsconfig.json vite.config.ts index.html ./
+COPY src/ src/
+RUN npm run build
+
+FROM caddy:2-alpine
+
+COPY --from=build /app/dist /srv
+COPY Caddyfile /etc/caddy/Caddyfile
+
+EXPOSE 8080

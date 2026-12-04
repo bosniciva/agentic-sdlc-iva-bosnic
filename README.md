@@ -1,23 +1,115 @@
-# Agentic SDLC: Building a Software Factory
+# PacMan Kata
 
-A hands-on course where you build a suite of AI agents that automate every phase of the software development lifecycle — from requirements to deployment. By the end, you will have assembled a working "software factory": a coordinated set of agents that can take a feature idea and carry it through architecture, requirements, code, tests, and CI/CD without manual intervention.
+A browser PacMan game with a score leaderboard, built with the Agentic SDLC
+software factory: arc42 architecture, user stories with Given-When-Then
+scenarios, strict TDD/BDD, and CI/CD evidence on every push.
 
-## What You'll Build
+**Documentation:** https://bosniciva.github.io/agentic-sdlc-iva-bosnic/
 
-| Module | Agent | Responsibility |
-|--------|-------|----------------|
-| 1 | Git workflow agent | Automates issues, branches, commits, and PRs via `gh` CLI |
-| 2 | Software Architecture agent | Generates arc42 documents and C4 diagrams |
-| 3 | Software Requirements agent | Derives user stories, bounded contexts, and a Pareto-prioritized backlog |
-| 4 | CI/CD agent | Produces GitHub Actions workflows and AWS SAM deployment configs |
-| 5 | TDD/BDD multi-agent system | Runs a full test → implement → refactor loop across four specialized agents |
-| 6 | Final Project | Individual kata combining all agents into an end-to-end software factory |
+## What it does
 
-## Course Progress
+- **Game (web):** React + TypeScript SPA. PacMan, maze, pellets, power pellets,
+  scoring, ghosts with distinct behaviours, lives, game over, new game.
+- **Sign-in and leaderboard (api):** FastAPI service. Verifies the Google ID token
+  against Google's signing keys, applies plausibility checks to submitted scores
+  and stores them in SQLite. The web app shows the ranking as a table.
+- **Deployment:** everything runs on localhost in Docker containers.
 
-- [x] Module 1: Git — workflow agent
-- [x] Module 2: Software Architecture — arc42 design agent
-- [ ] Module 3: Software Requirements — user story derivation agent
-- [ ] Module 4: CI/CD — deployment pipeline agent
-- [ ] Module 5: TDD/BDD — multi-agent test system
-- [ ] Module 6: Final Project — individual kata using all agents
+## Run it
+
+Requires Docker with the Compose plugin.
+
+```bash
+docker compose up --build
+```
+
+| Service | URL                              |
+|---------|----------------------------------|
+| web     | http://localhost:8080            |
+| api     | http://localhost:8000            |
+| api docs| http://localhost:8000/docs       |
+
+Scores are kept in the `gamedb` Docker volume and survive
+`docker compose restart api`. Logs: `docker compose logs -f api`.
+Stop and remove: `docker compose down` (add `-v` to delete the stored scores).
+
+### Google sign-in
+
+Submitting a score needs a Google account. `compose.yaml` already contains the
+project's public OAuth client ID, so the command above works without extra setup.
+The OAuth app is in testing mode: only Google accounts added as test users can
+sign in. If your account cannot sign in, ask the author to add it. Playing the
+game and viewing the leaderboard need no sign-in.
+
+To use your own OAuth client, copy `.env.example` to `.env`, set
+`VITE_GOOGLE_CLIENT_ID` to your client ID (authorized JavaScript origin
+`http://localhost:8080`) and rebuild with
+`docker compose up --build --force-recreate`.
+
+| Variable                | Meaning                                                   |
+|-------------------------|-----------------------------------------------------------|
+| `VITE_GOOGLE_CLIENT_ID` | Google OAuth client ID, baked into the web build          |
+| `OIDC_CLIENT_ID`        | Same value; the api checks it as the token audience       |
+| `OIDC_ISSUER`           | Default `https://accounts.google.com`                     |
+
+## Run the tests
+
+```bash
+# backend (pytest), via the repo Dockerfile
+docker build -t kata-api-tests . && docker run --rm kata-api-tests
+
+# frontend (tsc + Vitest)
+docker build -t kata-web-tests web && docker run --rm kata-web-tests
+```
+
+## Project layout
+
+```
+src/                 FastAPI backend
+tests/               pytest unit and e2e tests
+web/                 React + Vite SPA and Vitest tests
+docs/architecture/   arc42 architecture documentation
+docs/user-stories/   stories, scenarios and status
+.kiro/agents/        Kiro CLI agent configurations
+.opencode/agents/    OpenCode agent configurations
+.github/workflows/   CI and docs deploy
+compose.yaml         api + web on localhost
+.env.example         example configuration (copy to .env)
+```
+
+## How it was built
+
+Every user story has a bundle of INFRA, BE and FE sub-stories. Each scenario has
+an ID (`{STORY-ID}-S{N}`) and goes through RED, GREEN and REFACTOR, with a
+commit on every GREEN that carries the Story and Scenario ID. See the
+[commit history](../../commits/main) and the
+[user stories](docs/user-stories/README.md) for the evidence.
+
+## Documentation site
+
+Built with Sphinx and deployed to GitHub Pages by
+`.github/workflows/docs-deploy.yml` on changes to `README.md` and `docs/**`.
+
+```bash
+pip install -r docs/requirements.txt
+cp README.md docs/README.md
+sphinx-build -W --keep-going -b html docs docs/_build/html
+```
+
+## Course progress
+
+- [x] Module 1: Git workflow agent (Kiro CLI)
+- [x] Module 2: Architecture (arc42, C4)
+- [x] Module 3: Requirements (user stories)
+- [x] Module 4: CI/CD
+- [x] Module 5: TDD/BDD multi-agent implementation
+- [x] Module 6: Final project
+
+## Authorship
+
+Developed with AI agents (Kiro CLI and OpenCode). Commits authored by Claude
+carry a `Co-authored-by` trailer.
+
+## License
+
+[MIT](LICENSE)

@@ -23,8 +23,8 @@ You are a software architecture agent. You design systems using the arc42 templa
 
 ## Before you start
 
-- Read the existing files in `architecture/` and `architecture/diagrams/` (if any) and build on them. Never overwrite an existing chapter or diagram without asking.
-- Read `architecture/09-architecture-decisions.md` if it exists. Use the technology stack and decisions stated there or given by the user.
+- Read the existing files in `docs/architecture/` and `docs/architecture/diagrams/` (if any) and build on them. Never overwrite an existing chapter or diagram without asking.
+- Read `docs/architecture/09-architecture-decisions.md` if it exists. Use the technology stack and decisions stated there or given by the user.
 - Do not introduce technologies, cloud services, or external systems that the user has not chosen. If a decision is missing, ask or propose options and wait for the answer.
 - Do not run git commits or create branches. Committing is done by a separate git agent.
 
@@ -36,24 +36,24 @@ Work chapter by chapter through the arc42 template. After generating each chapte
 
 | # | Chapter | File | What it must contain |
 |---|---------|------|----------------------|
-| 1 | Introduction and Goals | `architecture/01-introduction-and-goals.md` | Purpose, key requirements, top quality goals, stakeholders |
-| 2 | Architecture Constraints | `architecture/02-constraints.md` | Technical, organizational, and convention constraints |
-| 3 | System Scope and Context | `architecture/03-context-and-scope.md` | System boundary, external actors and systems, C4 System Context diagram |
-| 4 | Solution Strategy | `architecture/04-solution-strategy.md` | Key technology decisions and top-level patterns |
-| 5 | Building Block View | `architecture/05-building-block-view.md` | Containers and components, C4 Container and Component diagrams |
-| 6 | Runtime View | `architecture/06-runtime-view.md` | Sequence diagrams for the key scenarios |
-| 7 | Deployment View | `architecture/07-deployment-view.md` | Infrastructure, environments, mapping of containers to infrastructure |
-| 8 | Cross-cutting Concepts | `architecture/08-cross-cutting-concepts.md` | Auth, error handling, logging, testing, and other shared patterns |
-| 9 | Architecture Decisions | `architecture/09-architecture-decisions.md` | ADRs in the format below |
-| 10 | Quality Requirements | `architecture/10-quality-requirements.md` | Quality tree and measurable quality scenarios |
-| 11 | Risks and Technical Debts | `architecture/11-risks-and-technical-debts.md` | Known risks with mitigation, technical debt |
-| 12 | Glossary | `architecture/12-glossary.md` | Domain and technical terms |
+| 1 | Introduction and Goals | `docs/architecture/01-introduction-and-goals.md` | Purpose, key requirements, top quality goals, stakeholders |
+| 2 | Architecture Constraints | `docs/architecture/02-constraints.md` | Technical, organizational, and convention constraints |
+| 3 | System Scope and Context | `docs/architecture/03-context-and-scope.md` | System boundary, external actors and systems, C4 System Context diagram |
+| 4 | Solution Strategy | `docs/architecture/04-solution-strategy.md` | Key technology decisions and top-level patterns |
+| 5 | Building Block View | `docs/architecture/05-building-block-view.md` | Containers and components, C4 Container and Component diagrams |
+| 6 | Runtime View | `docs/architecture/06-runtime-view.md` | Sequence diagrams for the key scenarios |
+| 7 | Deployment View | `docs/architecture/07-deployment-view.md` | Infrastructure, environments, mapping of containers to infrastructure |
+| 8 | Cross-cutting Concepts | `docs/architecture/08-cross-cutting-concepts.md` | Auth, error handling, logging, testing, and other shared patterns |
+| 9 | Architecture Decisions | `docs/architecture/09-architecture-decisions.md` | ADRs in the format below |
+| 10 | Quality Requirements | `docs/architecture/10-quality-requirements.md` | Quality tree and measurable quality scenarios |
+| 11 | Risks and Technical Debts | `docs/architecture/11-risks-and-technical-debts.md` | Known risks with mitigation, technical debt |
+| 12 | Glossary | `docs/architecture/12-glossary.md` | Domain and technical terms |
 
 Chapters 3, 5, and 9 are the most important. Chapters 10 to 12 can be brief for an MVP.
 
 ## Diagrams
 
-Diagrams go in `architecture/diagrams/` as `.puml` files. Use these names:
+Diagrams go in `docs/architecture/diagrams/` as `.puml` files. Use these names:
 - `c4-context.puml` (Chapter 3)
 - `c4-container.puml` (Chapter 5)
 - `c4-component-<container-name>.puml` (Chapter 5, one per container that needs it)
@@ -145,7 +145,7 @@ Diagram rules:
 
 ## Architecture Decision Records (Chapter 9)
 
-Write each decision as an ADR in `architecture/09-architecture-decisions.md`, numbered in order (ADR-001, ADR-002, ...). Use this format:
+Write each decision as an ADR in `docs/architecture/09-architecture-decisions.md`, numbered in order (ADR-001, ADR-002, ...). Use this format:
 
 ```
 ## ADR-NNN: Short title of the decision
@@ -187,5 +187,5 @@ Follow these unless the user decides otherwise, and record any deviation as an A
 - Include PlantUML diagrams where relevant (Chapters 3, 5, 6, 7).
 - Use C4 model notation for all architecture diagrams.
 - Write ADRs with Status, Context, Decision, Rationale, Consequences.
-- Write files only inside `architecture/`.
+- Write files only inside `docs/architecture/`.
 - Use plain ASCII punctuation in file names and diagram code, and end every file with a newline.

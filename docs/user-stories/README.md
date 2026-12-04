@@ -14,16 +14,19 @@
 
 | Story ID | Title | Domain | Priority | Status | Bundle |
 |----------|-------|--------|----------|--------|--------|
-| GAMEPLAY-STORY-001 | Move PacMan through the maze | GAMEPLAY | Core | Approved | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-002 | Eat pellets and earn points | GAMEPLAY | Core | Approved | [gameplay.md](./gameplay.md) |
-| LEADERBOARD-STORY-001 | Submit a score | LEADERBOARD | Core | Approved | [leaderboard.md](./leaderboard.md) |
-| GAMEPLAY-STORY-003 | Ghosts chase PacMan and a collision costs a life | GAMEPLAY | Supporting | Not started | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-004 | Power pellet makes ghosts vulnerable | GAMEPLAY | Supporting | Not started | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-005 | Game over with final score | GAMEPLAY | Supporting | Not started | [gameplay.md](./gameplay.md) |
-| LEADERBOARD-STORY-002 | View the leaderboard | LEADERBOARD | Supporting | Not started | [leaderboard.md](./leaderboard.md) |
-| LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | Not started | [leaderboard.md](./leaderboard.md) |
-| LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Not started | [leaderboard.md](./leaderboard.md) |
-| GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Not started | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-001 | Move PacMan through the maze | GAMEPLAY | Core | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-002 | Eat pellets and earn points | GAMEPLAY | Core | Implemented | [gameplay.md](./gameplay.md) |
+| LEADERBOARD-STORY-001 | Submit a score | LEADERBOARD | Core | Implemented | [leaderboard.md](./leaderboard.md) |
+| GAMEPLAY-STORY-003 | Ghosts chase PacMan and a collision costs a life | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-004 | Power pellet makes ghosts vulnerable | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-005 | Game over with final score | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| LEADERBOARD-STORY-002 | View the leaderboard | LEADERBOARD | Supporting | Implemented | [leaderboard.md](./leaderboard.md) |
+| LEADERBOARD-STORY-003 | Reject an invalid or missing ID token | LEADERBOARD | Supporting | Implemented | [leaderboard.md](./leaderboard.md) |
+| LEADERBOARD-STORY-004 | Reject a plausibility-failing score | LEADERBOARD | Supporting | Implemented | [leaderboard.md](./leaderboard.md) |
+| GAMEPLAY-STORY-006 | Display submission result to the player | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-007 | Ghost behaviour — BFS pathing, personalities, release and frightened movement | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-008 | Leaderboard view and game controls | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-009 | Dark arcade theme | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 
 ---
 
@@ -43,7 +46,7 @@ Going to 3 Core (30%) is justified because GAMEPLAY-STORY-002 is a direct struct
 
 ### Architecture references per story
 
-| Story ID | `architecture/` file + exact heading or ID |
+| Story ID | `docs/architecture/` file + exact heading or ID |
 |----------|---------------------------------------------|
 | GAMEPLAY-STORY-001 | `01` §"Key Requirements"; `05` §"Component View - Game Client", §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation"; ADR-002; Q1 |
 | GAMEPLAY-STORY-002 | `01` §"Key Requirements"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation"; ADR-002; Q1, Q2 |
@@ -55,6 +58,9 @@ Going to 3 Core (30%) is justified because GAMEPLAY-STORY-002 is a direct struct
 | LEADERBOARD-STORY-003 | `01` §"Key Requirements"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Authentication and Authorization", §"Error Handling"; ADR-003; Q5; R3 |
 | LEADERBOARD-STORY-004 | `01` §"Key Requirements"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation", §"Error Handling"; ADR-001 §"Consequences"; Q6; R1 |
 | GAMEPLAY-STORY-006 | `03` §"Business Context"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Error Handling"; Q5, Q6 |
+| GAMEPLAY-STORY-007 | `01` §"Key Requirements", §"Out of Scope"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Testing Approach"; ADR-002; Q1, Q2; R6 |
+| GAMEPLAY-STORY-008 | `03` §"Business Context"; `05` §"Building Block Responsibilities" — API Client, Renderer; `06` §"View the leaderboard without login", §"Log in with Google Sign-In", §"Play a game and submit the score"; `08` §"Authentication and Authorization", §"Error Handling"; ADR-002, ADR-003; Q2 |
+| GAMEPLAY-STORY-009 | `05` §"Building Block Responsibilities" — Renderer, Game Client; `08` §"Testing Approach"; ADR-001 §"Frontend"; ADR-002; Q2 |
 
 ### Dependency chart
 
@@ -75,6 +81,21 @@ GAMEPLAY-STORY-001  [Core]
 GAMEPLAY-STORY-004  [Supporting]
   depends on: GAMEPLAY-STORY-002 (Scoring must exist),
               GAMEPLAY-STORY-003 (Ghost AI must exist)
+
+GAMEPLAY-STORY-007  [Supporting]
+  depends on: GAMEPLAY-STORY-003 (Ghost AI component must exist),
+              GAMEPLAY-STORY-004 (vulnerability window and eaten-ghost flow must exist)
+  supersedes: GAMEPLAY-FE-003.1 (Manhattan-distance rule replaced by BFS)
+              GAMEPLAY-STORY-004 Decisions rule 3 (flee-to-max-distance replaced by random frightened movement)
+
+GAMEPLAY-STORY-008  [Supporting]
+  depends on: GAMEPLAY-STORY-005 (game-over panel and final score must exist),
+              GAMEPLAY-STORY-006 (submit control and result display must exist),
+              LEADERBOARD-STORY-002 (leaderboard data and API Client fetch must exist)
+  supersedes/fixes: bug in GAMEPLAY-STORY-006 (double leaderboard section, disappearing controls)
+
+GAMEPLAY-STORY-009  [Supporting]
+  depends on: GAMEPLAY-STORY-008 (all UI class names must be stable before theming)
 ```
 
 Notes:

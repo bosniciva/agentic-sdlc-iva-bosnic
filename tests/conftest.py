@@ -57,6 +57,21 @@ def tmp_db_path(tmp_path_factory):
     return str(tmp_path_factory.mktemp("db") / "test.db")
 
 
+@pytest.fixture(autouse=True)
+def restore_app_state():
+    """Snapshot shared app.state and restore it after each test.
+
+    Some tests (e.g. the settings wiring tests) replace app.state.auth_config
+    and app.state.repository with production-shaped values; without this
+    fixture those values would leak into later tests (LEADERBOARD-INFRA-001.4).
+    """
+    saved_auth_config = app.state.auth_config
+    saved_repository = app.state.repository
+    yield
+    app.state.auth_config = saved_auth_config
+    app.state.repository = saved_repository
+
+
 @pytest.fixture(scope="session")
 def auth_client(rsa_key_pair, tmp_db_path):
     """TestClient with the fake identity provider and a temporary Repository."""

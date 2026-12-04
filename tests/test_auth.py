@@ -87,3 +87,45 @@ def test_leaderboard_be_001_2_s5_given_bad_signature_when_posted_then_401(
 
     # THEN
     assert response.status_code == 401  # nosec B101
+
+
+def test_leaderboard_be_001_2_s14_given_iss_full_google_form_when_posted_then_accepted(
+    auth_client, make_token
+):
+    # GIVEN — Google ID token, issuer full Google form
+    token = make_token(iss="https://accounts.google.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    response = auth_client.post("/scores", json=VALID_PAYLOAD, headers=headers)
+
+    # THEN
+    assert response.status_code == 201  # nosec B101
+
+
+def test_leaderboard_be_001_2_s15_given_iss_bare_google_form_when_posted_then_accepted(
+    auth_client, make_token
+):
+    # GIVEN — Google ID token, issuer bare Google form
+    token = make_token(iss="accounts.google.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    response = auth_client.post("/scores", json=VALID_PAYLOAD, headers=headers)
+
+    # THEN
+    assert response.status_code == 201  # nosec B101
+
+
+def test_leaderboard_be_001_2_s16_given_iss_not_google_when_posted_then_401(
+    auth_client, make_token
+):
+    # GIVEN — well-formed signed token but issuer is neither Google form
+    token = make_token(iss="https://evil.example.com")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # WHEN
+    response = auth_client.post("/scores", json=VALID_PAYLOAD, headers=headers)
+
+    # THEN
+    assert response.status_code == 401  # nosec B101

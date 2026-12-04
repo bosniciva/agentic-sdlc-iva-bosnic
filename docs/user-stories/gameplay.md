@@ -99,67 +99,57 @@ SO THAT I can navigate the game and play without any network round trips during 
 
 ### GAMEPLAY-INFRA-001.1: Build and serve the Game Client as the `web` Docker Compose service
 
-> **Deferred: needs application code.** No `compose.yaml`, `docker-compose.yml`, or frontend source exists in the repository yet. The `web` Compose service (Node 20 SPA build + Caddy) cannot be built or verified until the Game Client is implemented.
-> The `kata-tests` Docker image (`docker build -t kata-tests .` / `docker run --rm kata-tests`) covers the backend pytest suite only and is defined in LEADERBOARD-INFRA-001.1. The Gameplay context has no Python code; its tests run under Vitest, covered by GAMEPLAY-INFRA-001.2 when frontend code exists.
+The `kata-tests` Docker image (`docker build -t kata-tests .` / `docker run --rm kata-tests`) covers the backend pytest suite only and is defined in LEADERBOARD-INFRA-001.1. The Gameplay context has no Python code; its tests run under Vitest in a Node 20 container, covered by GAMEPLAY-INFRA-001.2 when frontend code exists.
 
 **Architecture References**:
-- `07-deployment-view.md` §"Local Development"; §"CI Environment"; §"Production Environment"; §"Container Mapping" (`web` row)
-- `09-architecture-decisions.md` ADR-001 §"Packaging and CI/CD"; ADR-005 "Deploy production as a single Docker VM"
-- `02-constraints.md` §"Technical Constraints" — Docker, GitHub Actions, Node 20, React 18
+- `07-deployment-view.md` §"Local Development"; §"Container Mapping" (`web` row)
+- `09-architecture-decisions.md` ADR-001 §"Packaging and CI/CD"
+- `02-constraints.md` §"Technical Constraints" — Docker, Node 20, React 18
 
 AS A developer
-I WANT the Game Client SPA built by a Node 20 Dockerfile and served by the `web` Compose service (Caddy)
-SO THAT the game is reachable locally with one command and the same image is deployable in production without further changes
+I WANT the Game Client SPA built by a Node 20 Docker build and served by the `web` Compose service (Caddy) on localhost
+SO THAT the game is reachable locally with one command and the same image is produced by the CI job without further changes
 
 #### SCENARIO 1: `web` service starts and serves the SPA locally (Q4)
 
 **Scenario ID**: GAMEPLAY-INFRA-001.1-S1
 
 **GIVEN**
-* Docker and Docker Compose are installed on a clean machine
-* The repository is checked out
+* Docker and Docker Compose are installed on the local machine
+* The repository is checked out and the `web` service image has been built
 
 **WHEN**
 * The developer runs `docker compose up`
 
 **THEN**
-* The `web` service reaches healthy status within 60 seconds
-* A GET request to `http://localhost` returns HTTP 200 with a response body that contains the React SPA HTML
+* `docker compose ps web` reports the `web` service as healthy within 60 seconds
+* A GET request to `http://localhost:8080` returns HTTP 200 with a response body that contains the React SPA HTML
+* A request to `http://localhost:8080/api/` is forwarded to the `api` service and not served as a static file
 * No database server is installed or started on the host machine
 
-#### SCENARIO 2: GitHub Actions builds the SPA and the `web` image
+#### SCENARIO 2: The SPA image is built and run locally with `docker build` and `docker run`
 
 **Scenario ID**: GAMEPLAY-INFRA-001.1-S2
 
 **GIVEN**
-* A push or pull request triggers the GitHub Actions pipeline
+* Docker is installed on the local machine
+* The repository is checked out and contains the frontend source and the `web` service Dockerfile
 
 **WHEN**
-* The Node 20 build step runs
+* The developer runs `docker build -t web .` (from the frontend build directory) followed by `docker run --rm -p 8080:8080 web`
 
 **THEN**
-* The step exits with code 0 and the built static assets are present
-* A failing build step exits with a non-zero code and no image is published
+* The `docker build` step exits with code 0
+* The `docker run` step starts the container and a GET request to `http://localhost:8080` returns HTTP 200 with the SPA HTML
+* The CI pipeline runs the identical `docker build` command for the `web` image; this scenario verifies that command locally
 
-#### SCENARIO 3: Caddy forwards API calls and serves the SPA in production
+Note: the `web` container listens on port 8080 internally (Caddyfile `:8080`), mapped to host port 8080 with `-p 8080:8080`.
 
-**Scenario ID**: GAMEPLAY-INFRA-001.1-S3
-
-**GIVEN**
-* The `web` service is running on a Linux VM with a registered domain name and TLS configured
-
-**WHEN**
-* A browser requests the SPA root URL over HTTPS
-
-**THEN**
-* Caddy terminates TLS and returns HTTP 200 with the SPA HTML
-* A request to `/api/*` is forwarded to the `api` service and not served as a static file
+INFRA Production deployment: out of scope — localhost Docker only (`07-deployment-view.md` §"Production Environment"; `09-architecture-decisions.md` ADR-005). TLS termination and the registered production domain are not covered by any scenario.
 
 ---
 
-### GAMEPLAY-INFRA-001.2: Configure Vitest for game-logic tests in CI without a browser or canvas
-
-> **Deferred: needs application code.** No frontend source or Vitest configuration exists in the repository yet. This story cannot be verified until the Game Client TypeScript source and a `vitest.config.*` file are added.
+### GAMEPLAY-INFRA-001.2: Run the Vitest game-logic suite in a Node 20 container, no browser or canvas
 
 **Architecture References**:
 - `07-deployment-view.md` §"CI Environment"
@@ -169,26 +159,28 @@ SO THAT the game is reachable locally with one command and the same image is dep
 - `02-constraints.md` §"Technical Constraints" — Vitest, Node 20
 
 AS A developer
-I WANT Vitest configured to run Game Engine, Maze, Input Handler, and Renderer unit tests on Node 20 in CI with no browser, canvas, or API process
-SO THAT every pull request verifies game-logic correctness before an image is published, as required by Q2
+I WANT Vitest configured to run Game Engine, Maze, Input Handler, and Renderer unit tests on Node 20 inside a Docker container, with no browser, canvas, or API process
+SO THAT every change verifies game-logic correctness in a reproducible environment on the local machine, and the CI job `web-test` runs the identical command, as required by Q2
 
-#### SCENARIO 1: Vitest runs game-logic tests with no browser or API in CI (Q2)
+#### SCENARIO 1: Vitest runs game-logic tests with no browser or API in a Node 20 container (Q2)
 
 **Scenario ID**: GAMEPLAY-INFRA-001.2-S1
 
 **GIVEN**
-* The GitHub Actions pipeline is running
+* Docker is installed on the local machine
+* The frontend source and `vitest.config.*` are present in `web/`
 * No browser and no Game API process have been started
 
 **WHEN**
-* The Vitest step executes
+* The developer runs `docker run --rm -v "$PWD/web":/app -w /app node:20 sh -c "npm ci && npx vitest run"`
 
 **THEN**
-* All game-logic tests (Game Engine, Maze, Input Handler) run and the step exits with code 0
+* The container prints the Vitest summary for all game-logic tests (Game Engine, Maze, Input Handler, Renderer) and exits with code 0
 * 0 browser processes are started
 * 0 network calls are made during the test run
+* The CI job `web-test` runs the identical `docker run` command and exits 0
 
-#### SCENARIO 2: A failing game-logic test blocks the pipeline
+#### SCENARIO 2: A failing game-logic test makes the container exit non-zero
 
 **Scenario ID**: GAMEPLAY-INFRA-001.2-S2
 
@@ -196,13 +188,16 @@ SO THAT every pull request verifies game-logic correctness before an image is pu
 * At least one Vitest test for Game Engine, Maze, or Input Handler is failing
 
 **WHEN**
-* The Vitest step executes in the pipeline
+* The same `docker run --rm -v "$PWD/web":/app -w /app node:20 sh -c "npm ci && npx vitest run"` command is executed
 
 **THEN**
-* The step exits with a non-zero code
-* No Docker image is published
+* The container prints the failure details for the failing test
+* The container exits with a non-zero code
+* The identical CI job `web-test` also fails
 
 ---
+
+INFRA Data store: N/A — the Gameplay context holds no persistent data; game state lives only in the browser session and is not persisted (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002 §"Consequences": "game state is lost on reload").
 
 INFRA Events: N/A — the Gameplay context has no message queues or event topics; all state is local to the browser session (`05-building-block-view.md` §"Bounded Contexts").
 
@@ -263,6 +258,39 @@ SO THAT PacMan can be moved without any network calls, satisfying requirement 2 
 **THEN**
 * PacMan's tile position is unchanged
 * `Renderer.drawFrame()` is called once with the unchanged position
+
+
+#### SCENARIO 3: Queued turn — PacMan keeps moving until the turn is possible
+
+**Scenario ID**: GAMEPLAY-FE-001.1-S3
+
+**GIVEN**
+* PacMan has just moved one tile to the right along a corridor
+* The Input Handler now reports intent "up" and the tile above PacMan is a wall
+
+**WHEN**
+* `GameEngine.tick()` is called
+
+**THEN**
+* PacMan moves one more tile to the right (he continues in his current direction)
+* `Renderer.drawFrame()` is called once with the updated position
+* On a later tick where the tile above PacMan is walkable, PacMan moves up and his current direction becomes "up"
+
+#### SCENARIO 4: Movement speed — one step per STEP_INTERVAL_MS
+
+**Scenario ID**: GAMEPLAY-FE-001.1-S4
+
+**GIVEN**
+* A Game Engine with `STEP_INTERVAL_MS = 125` (8 tiles per second)
+* The Input Handler reports intent "right" and the tile to the right of PacMan is walkable
+
+**WHEN**
+* `GameEngine.advance(100)` is called, and then `GameEngine.advance(30)`
+
+**THEN**
+* After `advance(100)` PacMan's position is unchanged and `Renderer.drawFrame()` has not been called
+* After `advance(30)` exactly one tick has run: PacMan is one tile to the right and `Renderer.drawFrame()` has been called once
+* Time left over after a step is carried over: `advance(250)` from a fresh engine runs exactly two ticks
 
 ---
 
@@ -389,13 +417,29 @@ SO THAT the player sees the maze and PacMan position and the 60 FPS / 16.7 ms fr
 **THEN**
 * The network-call recorder reports 0 calls
 
+
+#### SCENARIO 3: PacMan is drawn as a filled circle
+
+**Scenario ID**: GAMEPLAY-FE-001.4-S3
+
+**GIVEN**
+* A fake canvas context that records its calls (Vitest environment, no browser)
+* A Maze layout and PacMan on a corridor tile
+
+**WHEN**
+* `Renderer.drawFrame()` is called once
+
+**THEN**
+* PacMan is drawn with `beginPath()`, one `arc()` centred on the middle of his tile with a radius smaller than half a tile, and `fill()` using the PacMan colour
+* No `fillRect()` call uses the PacMan colour
+
 ---
 
 ## Implementation Order
 
 ```
-GAMEPLAY-INFRA-001.1   (web Compose service, Node 20 build, Caddy)        [deferred — no Compose file or frontend code yet]
-GAMEPLAY-INFRA-001.2   (Vitest in CI, no browser/canvas)                  [deferred — no frontend source or vitest.config yet]
+GAMEPLAY-INFRA-001.1   (web Compose service, Node 20 build, Caddy)
+GAMEPLAY-INFRA-001.2   (Vitest in a Node 20 container, run locally)
        ↓
 GAMEPLAY-FE-001.2      (Maze — layout and walkability)
 GAMEPLAY-FE-001.3      (Input Handler — keyboard to intents)
@@ -479,13 +523,13 @@ SO THAT I accumulate a score during play that reflects how many pellets I collec
 
 ## INFRA Sub-Stories
 
-INFRA Deployment: deferred — references GAMEPLAY-INFRA-001.1 (web Compose service, Node 20 SPA build), which is itself deferred pending application code and a Compose file.
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, Node 20 SPA build, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
 
 INFRA Data store: N/A — pellet state and score are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
 
 INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
 
-INFRA Monitoring: deferred — references GAMEPLAY-INFRA-001.2 (Vitest in CI), which is itself deferred pending frontend source and a `vitest.config.*` file. When GAMEPLAY-INFRA-001.2 is implemented, Scoring tests run under the same Vitest setup (Q2: "Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"). No new INFRA sub-story is needed.
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). When GAMEPLAY-INFRA-001.2 is implemented, Scoring tests run under the same Vitest setup (Q2: "Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"). No new INFRA sub-story is needed.
 
 ---
 
@@ -653,13 +697,30 @@ SO THAT I can see my score change as I collect pellets, without any network call
 * No exception is thrown
 * 0 network calls are made
 
+
+#### SCENARIO 2: The Renderer draws the remaining pellets and power pellets
+
+**Scenario ID**: GAMEPLAY-FE-002.3-S2
+
+**GIVEN**
+* A fake canvas context that records its calls (Vitest environment, no browser)
+* A Maze in which one standard pellet and one power pellet have been collected
+
+**WHEN**
+* `Renderer.drawFrame()` is called once
+
+**THEN**
+* Every remaining standard pellet is drawn as a small filled circle at the centre of its tile (radius 2)
+* Every remaining power pellet is drawn as a larger filled circle at the centre of its tile (radius 5)
+* No circle is drawn for the two collected pellets
+
 ---
 
 ## Implementation Order
 
 ```
-GAMEPLAY-INFRA-001.1 (reference — web Compose service)   [deferred — see GAMEPLAY-STORY-001]
-GAMEPLAY-INFRA-001.2 (reference — Vitest in CI)          [deferred — see GAMEPLAY-STORY-001; Scoring tests run under existing setup per Q2]
+GAMEPLAY-INFRA-001.1 (reference — web Compose service — see GAMEPLAY-STORY-001)
+GAMEPLAY-INFRA-001.2 (reference — Vitest in a Node 20 container — see GAMEPLAY-STORY-001; Scoring tests run under existing setup per Q2)
        ↓
 GAMEPLAY-FE-002.2    (Maze pellet tracking — extend from GAMEPLAY-FE-001.2)
 GAMEPLAY-FE-002.1    (Scoring — pellet accumulation and currentScore/finalScore)
@@ -668,4 +729,2370 @@ GAMEPLAY-FE-002.3    (Renderer score display — extend from GAMEPLAY-FE-001.4)
 GAMEPLAY-STORY-002   (end-to-end: player collects pellets in a browser,
                       score increments by PELLET_POINTS per pellet,
                       pellet removed from maze, 0 network calls)
+```
+
+---
+
+# GAMEPLAY-STORY-003: Ghosts chase PacMan and a collision costs a life
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("avoid or eat ghosts"), 7 ("Game logic (maze, ghosts, collisions) is testable on its own")
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI ("Determines ghost movement and behaviour"), Game Engine ("Advances game state each frame and coordinates the other game components"), Scoring ("Tracks pickups and collisions"), Renderer; §"Bounded Contexts" (Gameplay model includes "ghost, life")
+- `06-runtime-view.md` §"Play a game and submit the score" ("the engine reads the Maze, updates Ghost AI and Scoring, and draws through the Renderer, all without a network call")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"; §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop client-side"; "collision detection ... in the client")
+- `10-quality-requirements.md` Q1, Q2
+- `11-risks-and-technical-debts.md` R6
+- `12-glossary.md` §"Domain Terms" — Ghost ("One of four enemies whose movement is controlled by the Ghost AI component"), Life ("One of the remaining chances PacMan has before the game ends")
+
+---
+
+## Decisions (GAP-002)
+
+The architecture states that there are exactly four ghosts (`01-introduction-and-goals.md` §"Out of scope": "One fixed maze and four ghosts only"), that Ghost AI "determines ghost movement and behaviour" (Ch5 §"Building Block Responsibilities"), and that Scoring "tracks pickups and collisions", but it does not define the chase algorithm, the starting life count, or the post-collision reset. The following decisions close that gap:
+
+1. **`STARTING_LIVES` = 3.** The constant name is kept in the sub-story text; scenarios use the concrete value 3.
+2. **Ghost movement.** On each tick every ghost moves one walkable tile: among the four neighbouring tiles that `Maze.isWalkable()` accepts, the ghost picks the one with the smallest Manhattan distance to PacMan's tile; ties are broken in the fixed order up, left, down, right.
+3. **Post-collision reset.** A collision decreases lives by 1, and PacMan and all four ghosts return to their start tiles. The Maze layout gains four ghost start tiles (an extension of the fixed layout from GAMEPLAY-FE-001.2; the approved bundle is not changed here — this line defines the addition).
+4. **Same-frame position swap counts as a collision.**
+
+---
+
+## Original Story
+
+AS A player
+I WANT the four ghosts to chase PacMan through the maze each frame, with a collision costing one of my lives
+SO THAT the game has tension and my remaining lives are tracked correctly, all without network round trips
+
+### SCENARIO 1: A ghost moves toward PacMan and a collision costs a life
+
+**Scenario ID**: GAMEPLAY-STORY-003-S1
+
+**GIVEN**
+* A game is in progress with 3 lives remaining
+* Ghost G is on a corridor tile and PacMan is on the tile that G's next step enters
+
+**WHEN**
+* The Game Engine processes the next frame and moves G onto PacMan's tile
+
+**THEN**
+* The collision is detected and one life is deducted: 2 lives remain
+* Scoring is notified of the collision exactly once
+* PacMan and all four ghosts return to their start tiles (Decisions GAP-002, rule 3)
+* 0 network requests are made
+
+### SCENARIO 2: Ghosts move without crossing walls
+
+**Scenario ID**: GAMEPLAY-STORY-003-S2
+
+**GIVEN**
+* A game is in progress and all four ghosts are on corridor tiles
+* A ghost is adjacent to a wall tile in its intended direction
+
+**WHEN**
+* The Game Engine processes the next frame
+
+**THEN**
+* The ghost moves to a walkable corridor tile only; no ghost occupies a wall tile
+* The Renderer draws the updated ghost positions on the Canvas
+* 0 network requests are made
+
+### SCENARIO 3: A ghost passes PacMan's tile without stopping on it — no collision when positions swap
+
+**Scenario ID**: GAMEPLAY-STORY-003-S3
+
+**GIVEN**
+* PacMan is on tile A and ghost G is on tile B, adjacent
+* PacMan's next move enters B while G's next move enters A in the same frame
+
+**WHEN**
+* The Game Engine processes that frame
+
+**THEN**
+* The same-frame swap counts as a collision (Decisions GAP-002, rule 4): 2 lives remain and all characters return to their start tiles
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — ghost positions and lives are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Ghost AI tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"), so they run under the existing setup; no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — Ghost AI, collision detection, and lives run entirely in the Game Client browser. There is no server-side component in the Gameplay bounded context (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-003.1: Implement Ghost AI — one ghost step per frame, walkable tiles only, toward PacMan
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Ghost
+
+AS A developer
+I WANT Ghost AI to move each of the four ghosts at most one tile per frame: among the walkable neighbouring tiles, the one with the smallest Manhattan distance to PacMan, ties broken up, left, down, right
+SO THAT ghosts chase the player within the maze rules and the logic is unit-testable without a canvas, satisfying Q2
+
+> Movement rule per Decisions GAP-002, rule 2. The four ghost start tiles are part of the Maze layout (rule 3).
+
+#### SCENARIO 1: Ghost moves one walkable step toward PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S1
+
+**GIVEN**
+* A `GhostAI` instance is initialised with a maze, ghost G on tile `(5, 5)`, and PacMan on tile `(5, 9)` (Vitest environment, no browser or canvas)
+* The tiles between them along the corridor are walkable
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(5, 6)` — Manhattan distance to PacMan drops from 4 to 3
+
+#### SCENARIO 2: Ghost never enters a wall tile (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S2
+
+**GIVEN**
+* Ghost G is on a corridor tile whose only non-wall neighbour tiles are behind it
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is a corridor tile with `Maze.isWalkable(tile) === true`
+* The returned tile is never a wall tile
+
+#### SCENARIO 3: Ties are broken up, left, down, right (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S3
+
+**GIVEN**
+* Ghost G is on tile `(5, 6)` and PacMan is on tile `(4, 5)`, so the up neighbour `(4, 6)` and the left neighbour `(5, 5)` both have Manhattan distance 1 to PacMan
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(4, 6)` (tie-break order up before left)
+* `Maze.isWalkable((4, 6))` is `true`
+
+#### SCENARIO 4: Ghost moves at most one tile per frame (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.1-S4
+
+**GIVEN**
+* Ghost G is on tile `(5, 5)` and PacMan is far away (more than one tile)
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once for a single frame
+
+**THEN**
+* The returned tile is adjacent to `(5, 5)` (Manhattan distance exactly 1)
+* No network call is made
+
+---
+
+### GAMEPLAY-FE-003.2: Extend the Game Engine — update Ghost AI each frame and detect collisions
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine ("Advances game state each frame and coordinates the other game components")
+- `06-runtime-view.md` §"Play a game and submit the score" ("the engine ... updates Ghost AI and Scoring, and draws through the Renderer, all without a network call")
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop, state updates, collision detection, and Canvas rendering in the client")
+- `10-quality-requirements.md` Q1, Q2
+
+AS A developer
+I WANT the Game Engine to update all four ghosts through Ghost AI on every frame and to detect when a ghost's tile equals PacMan's tile
+SO THAT collisions are caught exactly at the frame they happen and the engine stays inside the 16.7 ms frame budget, satisfying Q1
+
+#### SCENARIO 1: Engine moves ghosts and calls Scoring on collision (Q1, Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.2-S1
+
+**GIVEN**
+* A `GameEngine` is initialised with a Maze, PacMan at tile P, four ghosts, a mocked Ghost AI, and a mocked Scoring (Vitest environment)
+* The mocked Ghost AI returns tile P as the next move of ghost G
+
+**WHEN**
+* `GameEngine.tick()` is called once
+
+**THEN**
+* `GhostAI.nextMove()` is called once for each of the four ghosts
+* `Scoring.onCollision()` is called exactly once (ghost G shares PacMan's tile)
+* PacMan and all four ghosts are placed back on their start tiles in the game state
+* `Renderer.drawFrame()` is called once with the reset positions
+* No network call is made
+
+#### SCENARIO 2: No collision when tiles differ (Q1, Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.2-S2
+
+**GIVEN**
+* All four ghosts are on tiles different from PacMan's tile after the move
+
+**WHEN**
+* `GameEngine.tick()` is called once
+
+**THEN**
+* `Scoring.onCollision()` is not called
+* Ghost positions are updated in the game state
+
+#### SCENARIO 3: Frame with ghost updates stays within the frame budget (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-003.2-S3
+
+**GIVEN**
+* A game is running in a desktop browser with four ghosts active
+
+**WHEN**
+* The Game Engine processes 60 consecutive frames that include Ghost AI updates and collision checks
+
+**THEN**
+* Each frame completes in ≤ 16.7 ms
+* 0 network requests are made during those frames
+
+---
+
+### GAMEPLAY-FE-003.3: Extend Scoring — track lives and decrement on collision
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring ("Tracks pickups and collisions"); §"Bounded Contexts" (Gameplay model includes "life")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Life
+
+AS A developer
+I WANT Scoring to track the remaining lives starting at `STARTING_LIVES` = 3 and to decrement by exactly one on each collision, and to report `livesRemaining() === 0` when the last life is lost
+SO THAT the game can detect the game-over condition in GAMEPLAY-STORY-005 and the player sees a correct life count
+
+> `STARTING_LIVES` = 3 per Decisions GAP-002, rule 1. On `livesRemaining() === 0`, the engine triggers the reset of PacMan and all four ghosts to their start tiles (rule 3) — the game-over flow itself is GAMEPLAY-STORY-005.
+
+#### SCENARIO 1: Lives start at 3 and decrement on collision (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.3-S1
+
+**GIVEN**
+* A `Scoring` instance is initialised with `STARTING_LIVES` = 3 (Vitest environment)
+
+**WHEN**
+* `Scoring.onCollision()` is called once
+
+**THEN**
+* `Scoring.livesRemaining()` returns `2`
+
+#### SCENARIO 2: Reaching zero lives reports game over (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.3-S2
+
+**GIVEN**
+* `Scoring.livesRemaining()` returns `1`
+
+**WHEN**
+* `Scoring.onCollision()` is called once
+
+**THEN**
+* `Scoring.livesRemaining()` returns `0`
+* `Scoring.isGameOver()` returns `true`
+
+#### SCENARIO 3: Lives never go below zero (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-003.3-S3
+
+**GIVEN**
+* `Scoring.livesRemaining()` returns `0`
+
+**WHEN**
+* `Scoring.onCollision()` is called once
+
+**THEN**
+* `Scoring.livesRemaining()` still returns `0`
+* No exception is thrown
+
+---
+
+### GAMEPLAY-FE-003.4: Extend the Renderer — draw the four ghosts and the remaining lives
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer ("Draws the current game state to the HTML5 Canvas")
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q1
+- `11-risks-and-technical-debts.md` R6
+- `12-glossary.md` §"Domain Terms" — Ghost, Life
+
+AS A player
+I WANT the Renderer to draw the four ghosts at their current tiles and the number of remaining lives each frame
+SO THAT I can see the threats and my life count while playing, without network calls
+
+#### SCENARIO 1: Renderer draws all four ghosts (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-003.4-S1
+
+**GIVEN**
+* A Canvas 2D context mock is provided (Vitest environment)
+* A game state with four ghosts at distinct corridor tiles is available
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least four drawing calls (`fillRect` or equivalent) place the ghosts at their tiles
+* No exception is thrown
+* 0 network calls are made
+
+#### SCENARIO 2: Renderer includes the remaining life count (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-003.4-S2
+
+**GIVEN**
+* A Canvas 2D context mock is provided
+* A game state with `livesRemaining` set to L
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one drawing call on the context mock includes or references the value L (for example via `fillText`)
+* 0 network calls are made
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 (reference — web Compose service — see GAMEPLAY-STORY-001)
+GAMEPLAY-INFRA-001.2 (reference — Vitest in a Node 20 container — see GAMEPLAY-STORY-001;
+       Ghost AI tests run under the same setup per Q2)
+       ↓
+GAMEPLAY-FE-003.1    (Ghost AI — one walkable step per frame toward PacMan)
+GAMEPLAY-FE-003.3    (Scoring — lives tracking, STARTING_LIVES = 3)
+       ↓
+GAMEPLAY-FE-003.2    (Game Engine — ghost updates per frame + collision detection)
+       ↓
+GAMEPLAY-FE-003.4    (Renderer — ghosts and life count)
+       ↓
+GAMEPLAY-STORY-003   (end-to-end: ghosts chase PacMan in a browser, collision
+                      costs one life, 0 network calls, 60 FPS)
+```
+
+---
+
+# GAMEPLAY-STORY-004: Power pellet makes ghosts vulnerable
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("avoid or eat ghosts"), 7
+- `05-building-block-view.md` §"Building Block Responsibilities" — Maze ("Holds the layout, pellets, and walkability rules"), Ghost AI ("Determines ghost movement and behaviour"), Scoring ("Tracks pickups and collisions"), Game Engine, Renderer
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- `12-glossary.md` §"Domain Terms" — Power pellet ("A larger pellet that temporarily allows PacMan to eat ghosts"), Ghost, Score
+
+---
+
+## Decisions (architecture-silent values)
+
+The architecture names power pellets and ghost eating but fixes no numbers or behaviour details. These decisions close the silence; they also resolve GAP-001 from GAMEPLAY-STORY-002:
+
+> **Note — tick rate alignment (see GAMEPLAY-STORY-007 §"Decision / GAP").** The word "frame" in earlier drafts of this story meant one engine tick, not one rendered frame. All timing numbers in this story use ticks (`TICKS_PER_SECOND = 8`, `STEP_INTERVAL_MS = 125 ms`). Rendering stays at 60 FPS; the game-logic loop fires 8 times per second.
+
+1. **Point values.** `PELLET_POINTS` = 10, `POWER_PELLET_POINTS` = 50, `GHOST_EAT_POINTS` = 200. These are the concrete values behind the constants in GAMEPLAY-STORY-002 and LEADERBOARD-STORY-001.
+2. **Vulnerable window.** Collecting a power pellet makes all four ghosts vulnerable for `VULNERABLE_SECONDS` = 6 seconds (`VULNERABLE_TICKS` = 48 = `VULNERABLE_SECONDS × TICKS_PER_SECOND`, where `TICKS_PER_SECOND = 1000 / STEP_INTERVAL_MS = 8`), measured by the Game Engine's tick counter. Rendering stays at 60 FPS; only the game-logic tick rate is 8/s.
+3. **Vulnerable movement.** During the window each ghost moves one walkable tile per tick to the neighbouring tile with the largest Manhattan distance from PacMan (fleeing), same tie-break order up, left, down, right.
+4. **Eating a ghost.** When PacMan's tile equals a vulnerable ghost's tile, the ghost is eaten: `GHOST_EAT_POINTS` = 200 is added to the score and the ghost returns to its start tile, vulnerable state removed. Colliding with a non-vulnerable ghost follows GAMEPLAY-STORY-003 (one life lost).
+5. **Window end.** When the 48 ticks elapse, all remaining ghosts become non-vulnerable in the same tick.
+
+---
+
+## Original Story
+
+AS A player
+I WANT collecting a power pellet to make the ghosts vulnerable for 6 seconds so that I can eat them for 200 points each
+SO THAT I can defend myself against the ghosts and earn extra score, without network round trips
+
+### SCENARIO 1: PacMan eats a power pellet and then a vulnerable ghost
+
+**Scenario ID**: GAMEPLAY-STORY-004-S1
+
+**GIVEN**
+* A game is in progress with score 100 and no power pellet collected yet
+* A power pellet is on the tile PacMan enters
+
+**WHEN**
+* PacMan moves onto the power pellet tile and, within the next ticks, moves onto the tile of a vulnerable ghost
+
+**THEN**
+* The power pellet is removed from the Maze and 50 points are added (score 150)
+* All four ghosts become vulnerable for 48 ticks (`VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`)
+* Eating the vulnerable ghost adds 200 points (score 350) and returns that ghost to its start tile as non-vulnerable
+* 0 network requests are made
+
+### SCENARIO 2: The vulnerability window expires
+
+**Scenario ID**: GAMEPLAY-STORY-004-S2
+
+**GIVEN**
+* A power pellet was collected 48 ticks ago and no other power pellet was collected since
+* PacMan has not eaten any of the ghosts
+
+**WHEN**
+* The Game Engine processes tick 49
+
+**THEN**
+* All four ghosts are non-vulnerable again
+* A subsequent collision with a ghost costs one life per GAMEPLAY-STORY-003, not points
+* No power pellet is present on PacMan's previously entered tile (it is not restored)
+
+### SCENARIO 3: Collision during the window with an already-eaten ghost's start tile
+
+**Scenario ID**: GAMEPLAY-STORY-004-S3
+
+**GIVEN**
+* The vulnerability window is still active (fewer than 48 ticks since collection)
+* An eaten ghost has returned to its start tile as non-vulnerable
+
+**WHEN**
+* PacMan moves onto that ghost's start tile while the ghost occupies it
+
+**THEN**
+* The collision is a normal one: one life is lost and all characters reset to their start tiles (GAMEPLAY-STORY-003 rule)
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — the vulnerability window and power pellet state are in-memory game state inside the Game Client; they are not persisted (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Power pellet and vulnerable-ghost tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"); no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — power pellet, vulnerability, and ghost-eating logic run entirely in the Game Client browser. There is no server-side component in the Gameplay bounded context (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-004.1: Extend Maze — power pellet tiles and collection
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Maze ("Holds the layout, pellets, and walkability rules")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Power pellet
+
+AS A developer
+I WANT the Maze to hold the power pellet tiles of the fixed layout, expose `hasPowerPellet(t)` / `collectPowerPellet(t)`, and prevent double collection
+SO THAT the power pellet is consumed exactly once and the Game Engine can start the vulnerability window, per Decisions rule 2
+
+#### SCENARIO 1: Collecting a power pellet removes it (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.1-S1
+
+**GIVEN**
+* A `Maze` instance is initialised from the fixed layout (Vitest environment)
+* Tile T is a power pellet tile: `Maze.hasPowerPellet(T)` returns `true`
+
+**WHEN**
+* `Maze.collectPowerPellet(T)` is called
+
+**THEN**
+* `Maze.hasPowerPellet(T)` returns `false`
+* `Maze.powerPelletsRemaining()` decreases by exactly 1
+
+#### SCENARIO 2: The same power pellet cannot be collected twice (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.1-S2
+
+**GIVEN**
+* `Maze.collectPowerPellet(T)` has already been called for tile T
+
+**WHEN**
+* `Maze.collectPowerPellet(T)` is called a second time
+
+**THEN**
+* `Maze.hasPowerPellet(T)` remains `false`
+* `Maze.powerPelletsRemaining()` does not decrease further
+* No exception is thrown
+
+---
+
+### GAMEPLAY-FE-004.2: Extend Ghost AI — vulnerable movement and the 6-second window
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- `12-glossary.md` §"Domain Terms" — Power pellet, Ghost
+
+AS A developer
+I WANT Ghost AI to move vulnerable ghosts to the walkable neighbour with the largest Manhattan distance from PacMan (tie-break up, left, down, right), and the Game Engine to end vulnerability after 48 ticks (`VULNERABLE_TICKS`)
+SO THAT ghosts visibly flee during the 6-second window and become dangerous again exactly when it expires, per Decisions rules 2, 3, and 5
+
+#### SCENARIO 1: Vulnerable ghost flees PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.2-S1
+
+**GIVEN**
+* A `GhostAI` instance is initialised with a maze, ghost G on tile `(5, 5)`, PacMan on tile `(5, 9)`, and `vulnerable = true` (Vitest environment)
+* The corridor tiles behind G are walkable
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(5, 4)` — Manhattan distance to PacMan grows from 4 to 5
+
+#### SCENARIO 2: Window ends exactly at tick 48 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.2-S2
+
+**GIVEN**
+* A power pellet was collected on tick 0
+* A `GameEngine` tick counter is at 47 with all four ghosts vulnerable
+
+**WHEN**
+* `GameEngine.tick()` runs tick 48
+
+**THEN**
+* All four ghosts still have `vulnerable = true`
+
+**WHEN**
+* `GameEngine.tick()` runs tick 49
+
+**THEN**
+* All four ghosts have `vulnerable = false`
+
+#### SCENARIO 3: Non-vulnerable ghost keeps chasing (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.2-S3
+
+**GIVEN**
+* Ghost G is on tile `(5, 5)`, PacMan on tile `(5, 9)`, and `vulnerable = false`
+
+**WHEN**
+* `GhostAI.nextMove(G)` is called once
+
+**THEN**
+* The returned tile is `(5, 6)` (chase rule from GAMEPLAY-FE-003.1)
+
+---
+
+### GAMEPLAY-FE-004.3: Extend Scoring — ghost eating and the vulnerable collision rule
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring ("Tracks pickups and collisions")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Score, Power pellet
+
+AS A developer
+I WANT Scoring to add 200 points on `onGhostEaten()` and the Game Engine to treat a collision with a vulnerable ghost as an eat (ghost to its start tile) and with a non-vulnerable ghost as a life loss
+SO THAT the two collision outcomes are correct and testable, per Decisions rule 4
+
+#### SCENARIO 1: Eating a vulnerable ghost adds 200 points (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.3-S1
+
+**GIVEN**
+* A `Scoring` instance with score 150 and 3 lives (Vitest environment)
+
+**WHEN**
+* `Scoring.onGhostEaten()` is called once
+
+**THEN**
+* `Scoring.currentScore()` returns `350`
+* `Scoring.livesRemaining()` still returns `3` (no life lost)
+
+#### SCENARIO 2: Engine routes the two collision outcomes (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-004.3-S2
+
+**GIVEN**
+* A `GameEngine` with mocked Ghost AI, Scoring, and Renderer
+* Ghost G1 is vulnerable and on PacMan's next tile; ghost G2 is non-vulnerable
+
+**WHEN**
+* PacMan moves onto G1's tile and `GameEngine.tick()` is called
+
+**THEN**
+* `Scoring.onGhostEaten()` is called once; `Scoring.onCollision()` is not called
+* G1 is placed on its start tile with `vulnerable = false`
+
+**WHEN**
+* Later, PacMan moves onto G2's tile while it is non-vulnerable
+
+**THEN**
+* `Scoring.onCollision()` is called once; `Scoring.onGhostEaten()` is not called
+* All characters reset to their start tiles (GAMEPLAY-STORY-003 rule)
+
+---
+
+### GAMEPLAY-FE-004.4: Extend the Renderer — draw vulnerable ghosts distinctly
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q1
+- `11-risks-and-technical-debts.md` R6
+
+AS A player
+I WANT the Renderer to draw vulnerable ghosts in a distinct fill colour (palette value `VULNERABLE_COLOR = "#2121ff"`) and normal ghosts in `GHOST_COLOR = "#ff2121"`
+SO THAT I can see at a glance which ghosts I can eat, without network calls
+
+#### SCENARIO 1: Vulnerable and normal ghosts use different colours (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-004.4-S1
+
+**GIVEN**
+* A Canvas 2D context mock is provided (Vitest environment)
+* A game state with ghost G1 `vulnerable = true` and ghost G2 `vulnerable = false`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one drawing call for G1 uses fill colour `#2121ff`
+* At least one drawing call for G2 uses fill colour `#ff2121`
+* 0 network calls are made
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-004.1    (Maze power pellet tiles — extends GAMEPLAY-FE-002.2)
+GAMEPLAY-FE-004.2    (Ghost AI vulnerable movement + 48-tick window —
+                      extends GAMEPLAY-FE-003.1 and the Game Engine)
+       ↓
+GAMEPLAY-FE-004.3    (Scoring onGhostEaten + collision routing —
+                      extends GAMEPLAY-FE-002.1 and GAMEPLAY-FE-003.2)
+       ↓
+GAMEPLAY-FE-004.4    (Renderer vulnerable colour — extends GAMEPLAY-FE-003.4)
+       ↓
+GAMEPLAY-STORY-004   (end-to-end: power pellet collected in a browser,
+                      ghosts flee for 6 s, eaten ghost gives 200 points,
+                      0 network calls)
+```
+
+---
+
+# GAMEPLAY-STORY-005: Game over with final score
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("reach an end-of-game state with a final score"), 4
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, Scoring ("computes the final score"), API Client, Renderer; §"Component View - Game Client" ("Scoring hands the final score to the API Client")
+- `06-runtime-view.md` §"Play a game and submit the score" ("The Game Engine measures play time from game start to game over. At game over, Scoring hands the final score and play time to the API Client")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- `12-glossary.md` §"Domain Terms" — Score, Play time, Life
+
+---
+
+## Decisions (architecture-silent values)
+
+> **Note — tick rate alignment (see GAMEPLAY-STORY-007 §"Decision / GAP").** The word "frame" in earlier drafts of this story meant one engine tick. All timing numbers here use ticks (`TICKS_PER_SECOND = 8`). Rendering stays at 60 FPS.
+
+1. **Game-over conditions.** The game ends when either (a) `Scoring.livesRemaining() === 0` (loss), or (b) `Maze.pelletsRemaining() === 0` and `Maze.powerPelletsRemaining() === 0` (win: every standard and power pellet collected). No other end condition exists.
+2. **Play time.** The Game Engine counts ticks from game start to game over; play time in seconds is `floor(ticks / TICKS_PER_SECOND)` where `TICKS_PER_SECOND = 8` (`1000 / STEP_INTERVAL_MS`). Rendering stays at 60 FPS; only the game-logic tick rate is 8/s.
+3. **End state.** On game over the engine stops updating game state (no further ghost or PacMan movement) and hands `Scoring.finalScore()` and the play time to the API Client exactly once. The submission UI is GAMEPLAY-STORY-006.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the game to end with a final score and play time when I lose my last life or eat every pellet
+SO THAT a well-defined result exists that can be submitted to the leaderboard
+
+### SCENARIO 1: Losing the last life ends the game with the final score
+
+**Scenario ID**: GAMEPLAY-STORY-005-S1
+
+**GIVEN**
+* A game is in progress with 1 life remaining, score 500, and 300 ticks elapsed
+
+**WHEN**
+* PacMan collides with a non-vulnerable ghost (losing the last life)
+
+**THEN**
+* `Scoring.isGameOver()` returns `true` and the game state stops updating
+* `Scoring.finalScore()` returns `500`
+* The play time handed over is `37` seconds (`floor(300 / TICKS_PER_SECOND)` = `floor(300 / 8)`)
+* The final score and play time are handed to the API Client exactly once
+* 0 network requests are made during the handoff (the POST itself is LEADERBOARD-STORY-001 / GAMEPLAY-STORY-006)
+
+### SCENARIO 2: Eating the last pellet ends the game
+
+**Scenario ID**: GAMEPLAY-STORY-005-S2
+
+**GIVEN**
+* A game is in progress with 2 lives, score 900, 420 ticks elapsed
+* `Maze.pelletsRemaining()` is `1` and `Maze.powerPelletsRemaining()` is `0`
+
+**WHEN**
+* PacMan moves onto the last standard pellet tile
+
+**THEN**
+* `Scoring.isGameOver()` returns `true` and the game state stops updating
+* `Scoring.finalScore()` returns `900`
+* The play time handed over is `52` seconds (`floor(420 / 8)`)
+* The final score and play time are handed to the API Client exactly once
+
+### SCENARIO 3: Input after game over has no effect
+
+**Scenario ID**: GAMEPLAY-STORY-005-S3
+
+**GIVEN**
+* The game has ended (`Scoring.isGameOver()` is `true`)
+
+**WHEN**
+* The player presses ArrowRight 10 times
+
+**THEN**
+* PacMan's tile position is unchanged across 10 further engine frames
+* The ghost positions are unchanged
+* No second handoff to the API Client occurs
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — the final score and play time are in-memory game state; nothing is persisted until LEADERBOARD-STORY-001 writes through the Repository (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Game-over tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"); no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — game-over detection and the final-score handoff run entirely in the Game Client browser. The Game API first becomes involved at submission, covered by LEADERBOARD-STORY-001 (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-005.1: Extend the Game Engine — end conditions and the one-time handoff
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, API Client
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+
+AS A developer
+I WANT the Game Engine to stop updating game state when `Scoring.isGameOver()` is `true` or all pellets are collected, and to hand the final score and play time to the API Client exactly once
+SO THAT the game cannot continue after its end and the submission has one well-defined trigger, per Decisions rules 1 and 3
+
+#### SCENARIO 1: Zero lives stops the loop and triggers the handoff (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.1-S1
+
+**GIVEN**
+* A `GameEngine` with mocked Scoring and API Client (Vitest environment), 1 life remaining, 300 ticks elapsed
+
+**WHEN**
+* `Scoring.onCollision()` fires (last life lost) and `GameEngine.tick()` is called
+
+**THEN**
+* `APIClient.receiveFinalScore(500, 37)` is called exactly once (score and play time in seconds: `floor(300 / 8)`)
+* A further `GameEngine.tick()` changes no ghost or PacMan position
+
+#### SCENARIO 2: Last pellet stops the loop and triggers the handoff (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.1-S2
+
+**GIVEN**
+* A `GameEngine` with 2 lives, 420 ticks elapsed, `Maze.pelletsRemaining()` = 1, `Maze.powerPelletsRemaining()` = 0
+
+**WHEN**
+* PacMan's move collects the last standard pellet
+
+**THEN**
+* `APIClient.receiveFinalScore(900, 52)` is called exactly once (`floor(420 / 8)`)
+* `Maze.pelletsRemaining()` returns `0` and the engine takes no further movement updates
+
+---
+
+### GAMEPLAY-FE-005.2: Extend Scoring — finalScore and play time reporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring ("computes the final score")
+- `06-runtime-view.md` §"Play a game and submit the score" ("Scoring hands the final score and play time to the API Client")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Score, Play time
+
+AS A developer
+I WANT Scoring to expose `finalScore()` (the score accumulated at game over, frozen) and the Game Engine to derive play time as `floor(ticks / TICKS_PER_SECOND)` where `TICKS_PER_SECOND = 8`
+SO THAT the submitted payload carries one stable final score and an integer play time in seconds, per Decisions rule 2
+
+#### SCENARIO 1: finalScore is frozen after game over (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.2-S1
+
+**GIVEN**
+* A `Scoring` instance with score 500 and `isGameOver() === true` (Vitest environment)
+
+**WHEN**
+* `Scoring.onPelletCollected()` is called twice more
+
+**THEN**
+* `Scoring.finalScore()` still returns `500`
+
+#### SCENARIO 2: Play time is floor(ticks / TICKS_PER_SECOND) (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.2-S2
+
+**GIVEN**
+* A `GameEngine` at tick 299 of a game that ends on tick 300
+
+**WHEN**
+* Game over occurs on tick 300
+
+**THEN**
+* The play time handed to the API Client is `37` seconds (`floor(300 / 8)`)
+
+#### SCENARIO 3: Play time for a sub-second game is 0 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-005.2-S3
+
+**GIVEN**
+* A game ends on tick 7
+
+**WHEN**
+* Game over occurs
+
+**THEN**
+* The play time handed over is `0` seconds (`floor(7 / 8) = 0`)
+
+---
+
+### GAMEPLAY-FE-005.3: Extend the Renderer — game-over state on the Canvas
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q1
+- `11-risks-and-technical-debts.md` R6
+
+AS A player
+I WANT the Renderer to draw a static game-over state showing the final score
+SO THAT I can see the game has ended and what my result is, without network calls (the submission prompt is GAMEPLAY-STORY-006)
+
+#### SCENARIO 1: Renderer draws the final score in the game-over state (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-005.3-S1
+
+**GIVEN**
+* A Canvas 2D context mock is provided (Vitest environment)
+* A game state with `isGameOver = true` and `finalScore` = 500
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one drawing call includes or references the value `500` (for example via `fillText`)
+* No exception is thrown and 0 network calls are made
+
+#### SCENARIO 2: Renderer keeps drawing after game over without state changes (Q1)
+
+**Scenario ID**: GAMEPLAY-FE-005.3-S2
+
+**GIVEN**
+* The game state is game-over and static
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called 60 times
+
+**THEN**
+* Each frame completes in ≤ 16.7 ms
+* PacMan and ghost positions are identical in all 60 frames
+* 0 network calls are made
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-005.2    (Scoring finalScore + play time — extends GAMEPLAY-FE-002.1)
+       ↓
+GAMEPLAY-FE-005.1    (Game Engine end conditions + one-time handoff —
+                      extends GAMEPLAY-FE-003.2)
+       ↓
+GAMEPLAY-FE-005.3    (Renderer game-over state — extends GAMEPLAY-FE-003.4)
+       ↓
+GAMEPLAY-STORY-005   (end-to-end: game ends by loss or last pellet,
+                      final score and play time handed to the API Client,
+                      0 network calls during play)
+```
+
+---
+
+# GAMEPLAY-STORY-006: Display submission result to the player
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `03-context-and-scope.md` §"Business Context" (rows "Player – submitting a score" / result feedback)
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Scoring; §"Component View - Game Client"
+- `06-runtime-view.md` §"Play a game and submit the score" ("otherwise the Repository stores the score in SQLite and a confirmation is returned")
+- `08-cross-cutting-concepts.md` §"Error Handling" (401 re-sign-in; 422 rejected score; 5xx as server failures)
+- `10-quality-requirements.md` Q5, Q6
+- `12-glossary.md` §"Technical Terms" — API Client, SPA
+
+---
+
+## Coverage note (no re-specification)
+
+The 401 reaction (token discarded, re-sign-in prompt, no retry) is specified in LEADERBOARD-FE-003.1 and the 422 reaction (rejection reason shown, no retry) in LEADERBOARD-FE-004.1; both are referenced here, not re-specified. The submission itself (POST payload, token handling) is LEADERBOARD-FE-001.2. New in this bundle: the success display after a 201, a generic failure message for network errors and 5xx, and the disabled state of the submit control while a submission is in flight.
+
+## Decisions (architecture-silent values)
+
+1. **Success display.** After a 201 the SPA shows a confirmation containing the submitted score value (from the local game state) and a button that opens the leaderboard view (LEADERBOARD-STORY-002). No rank is computed client-side; ranking is read from `GET /api/leaderboard`.
+2. **Generic failure.** Network errors and 5xx responses produce one message: "submission failed, try again". Unlike 401 and 422, a retry is player-initiated and allowed, because the same payload can succeed later.
+3. **Submit control.** The submit control is disabled from the moment the POST is dispatched until any outcome (201, 401, 422, 5xx, network error) arrives, so at most one POST per game-over is in flight; double activation is impossible.
+
+---
+
+## Original Story
+
+AS A player
+I WANT to see the result of my score submission — success, a specific rejection, or a failed request — and to have the submit button protected against double submission
+SO THAT I always know the state of my submission and never accidentally submit twice
+
+### SCENARIO 1: Successful submission shows the score (end-to-end)
+
+**Scenario ID**: GAMEPLAY-STORY-006-S1
+
+**GIVEN**
+* A game has ended with final score 900 and play time 45 seconds (GAMEPLAY-STORY-005 complete)
+* The player is signed in and the `api` service answers 201 on `POST /api/scores` (routed through Caddy at `http://localhost:8080`)
+
+**WHEN**
+* The player activates the submit control once
+
+**THEN**
+* Exactly one POST is sent
+* The SPA shows a confirmation containing the value `900`
+* A control that opens the leaderboard view is visible
+
+### SCENARIO 2: Network error shows a generic failure and allows retry
+
+**Scenario ID**: GAMEPLAY-STORY-006-S2
+
+**GIVEN**
+* The `api` container is stopped (a GET to `http://localhost:8080/api/openapi.json` fails)
+* The player activates the submit control
+
+**WHEN**
+* The POST fails with a network error
+
+**THEN**
+* The SPA shows "submission failed, try again"
+* The submit control is re-enabled
+* A player-initiated second activation sends exactly one new POST after the `api` service is running again
+
+### SCENARIO 3: Double activation during an in-flight submission sends one POST
+
+**Scenario ID**: GAMEPLAY-STORY-006-S3
+
+**GIVEN**
+* The submit control was activated and the POST is in flight (no response yet)
+
+**WHEN**
+* The player activates the control 3 more times
+
+**THEN**
+* 0 additional POST requests are sent
+* The control is disabled for the whole in-flight period
+* When the 201 arrives, the confirmation is shown and the control is re-enabled
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, `http://localhost:8080`) and LEADERBOARD-INFRA-001.2 (`api` on `http://localhost:8000`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — this story only displays results; the stored row is written by LEADERBOARD-STORY-001 (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.1/001.2 (Vitest in a Node 20 container): the result-display tests run under the same local `docker run` setup per Q2; the API-side log line for the 201 is covered by LEADERBOARD-INFRA-001.5-S1.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — the result display and submit-control state are pure Game Client behaviour; the API responses (201/401/422/5xx) are already specified in LEADERBOARD-STORY-001/003/004 (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-006.1: Success result display after a 201
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Renderer context
+- `06-runtime-view.md` §"Play a game and submit the score" ("a confirmation is returned")
+- Decision rule 1
+
+AS A player
+I WANT the SPA to show a confirmation with my submitted score after a 201, plus a way to open the leaderboard
+SO THAT I know the submission succeeded and can see how I rank
+
+#### SCENARIO 1: 201 shows the submitted score (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.1-S1
+
+**GIVEN**
+* A game ended with final score 900 and the POST returned 201 (Vitest/React test environment)
+
+**WHEN**
+* The result view renders
+
+**THEN**
+* The view contains the text `900` and a success indication
+* A leaderboard control is present and, when activated, opens the leaderboard view of LEADERBOARD-FE-002.2
+* No rank value is displayed
+
+#### SCENARIO 2: 201 confirmation ends the game-over flow (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.1-S2
+
+**GIVEN**
+* The confirmation is showing
+
+**WHEN**
+* The player activates "new game"
+
+**THEN**
+* A fresh game starts (score 0, 3 lives) and the confirmation is no longer visible
+
+---
+
+### GAMEPLAY-FE-006.2: Generic failure message for network errors and 5xx
+
+**Architecture References**:
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- `06-runtime-view.md` §"Play a game and submit the score"
+- Decision rule 2
+
+AS A player
+I WANT a single generic failure message when the submission cannot reach the API or the API answers 5xx, with a player-initiated retry
+SO THAT I understand the failure is temporary and can try again — unlike 401/422, which have their own non-retry handling (LEADERBOARD-FE-003.1, LEADERBOARD-FE-004.1)
+
+#### SCENARIO 1: 5xx shows the generic message and re-enables the control (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.2-S1
+
+**GIVEN**
+* The POST returned HTTP 500 with an empty body
+
+**WHEN**
+* The result view renders
+
+**THEN**
+* The view shows "submission failed, try again"
+* No raw status code or stack trace is shown to the player
+* The submit control is re-enabled
+
+#### SCENARIO 2: Network error behaves identically (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.2-S2
+
+**GIVEN**
+* The POST failed with a network error (connection refused)
+
+**WHEN**
+* The result view renders
+
+**THEN**
+* The view shows the same message "submission failed, try again"
+* The submit control is re-enabled and a player-initiated retry sends exactly one new POST
+
+---
+
+### GAMEPLAY-FE-006.3: Submit control state — no double submission
+
+**Architecture References**:
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- Decision rule 3
+
+AS A player
+I WANT the submit control disabled while the submission is in flight and re-enabled on every outcome
+SO THAT I cannot send a second POST for the same game result
+
+#### SCENARIO 1: Control is disabled for the whole in-flight period (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.3-S1
+
+**GIVEN**
+* The POST is in flight and has not answered
+
+**WHEN**
+* The player attempts to activate the control 3 times
+
+**THEN**
+* The control reports `disabled = true` throughout
+* 0 additional POSTs are sent
+
+#### SCENARIO 2: Control is re-enabled on every outcome (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-006.3-S2
+
+**GIVEN**
+* The POST completed with one of: 201, 401, 422, 500, network error
+
+**WHEN**
+* The outcome is processed
+
+**THEN**
+* The control reports `disabled = false` in every case
+* For 401 and 422 the specific handling of LEADERBOARD-FE-003.1 / LEADERBOARD-FE-004.1 takes over (prompt / rejection message, no retry path)
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-006.3    (submit control state machine — depends on the
+                      submit flow of LEADERBOARD-FE-001.2)
+       ↓
+GAMEPLAY-FE-006.1    (success display after 201)
+GAMEPLAY-FE-006.2    (generic failure for network/5xx)
+       ↓
+GAMEPLAY-STORY-006   (end-to-end: submit at http://localhost:8080, see
+                      the 900-score confirmation, leaderboard control,
+                      no double submission, generic failure on api stop)
+```
+
+---
+
+# GAMEPLAY-STORY-007: Ghost behaviour — BFS pathing, personalities, release and frightened movement
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `01-introduction-and-goals.md` §"Key Requirements" items 1 ("avoid or eat ghosts"), 7 ("Game logic (maze, ghosts, collisions) is testable on its own"); §"Out of Scope" ("One fixed maze and four ghosts only")
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI ("Determines ghost movement and behaviour"), Game Engine ("Advances game state each frame and coordinates the other game components"), Renderer ("Draws the current game state to the HTML5 Canvas"); §"Bounded Contexts" — Gameplay model ("ghost")
+- `06-runtime-view.md` §"Play a game and submit the score" ("the engine reads the Maze, updates Ghost AI and Scoring, and draws through the Renderer, all without a network call")
+- `08-cross-cutting-concepts.md` §"Testing Approach" ("Game logic is covered by Vitest unit tests for the Game Engine, Maze, Ghost AI, and Scoring, with no canvas or browser")
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop, state updates, collision detection, and Canvas rendering in the client")
+- `10-quality-requirements.md` Q1 (60 FPS / 16.7 ms frame budget), Q2 (Vitest tests for Ghost AI run without canvas or browser)
+- `11-risks-and-technical-debts.md` R6 (frame-rate regression)
+- `12-glossary.md` §"Domain Terms" — Ghost ("One of four enemies whose movement is controlled by the Ghost AI component"), Maze ("The single fixed layout of walls and corridors that defines where PacMan and the ghosts can move")
+
+---
+
+## Decision / GAP
+
+**Tick rate vs. rendering frame rate mismatch (discovered during implementation review).**
+
+The Game Engine advances game logic once per `STEP_INTERVAL_MS = 125 ms` (`web/src/constants.ts`), giving `TICKS_PER_SECOND = 1000 / STEP_INTERVAL_MS = 8` logic ticks per second. `requestAnimationFrame` drives the Renderer at 60 FPS independently. Earlier drafts of GAMEPLAY-STORY-004, GAMEPLAY-STORY-005, and this story used the word "frame" to mean one engine tick. Because of that ambiguity several numbers were stated against a 60-FPS clock instead of the 8-tick/s clock, producing values that were ~7.5× too large.
+
+**Decision**: in all Gameplay stories, **"frame" means one engine tick**. All timing is specified in seconds and converted with `TICKS_PER_SECOND = 8`. Rendering stays at 60 FPS; only the game-logic loop fires at 8 ticks/s.
+
+The corrected constants are:
+
+| Concept | Old (frames @ 60 FPS) | New (ticks @ 8/s) |
+|---|---|---|
+| Vulnerable window | 360 frames | `VULNERABLE_TICKS = 48` (`VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`) |
+| Ghost release delays | `[0, 30, 60, 90]` frames | `GHOST_RELEASE_TICKS = [0, 4, 8, 12]` ticks (`[0, 0.5, 1, 1.5] × 8`) |
+| Play time formula | `floor(frames / 60)` | `floor(ticks / TICKS_PER_SECOND)` = `floor(ticks / 8)` |
+
+Every scenario in STORY-004, STORY-005, and STORY-007 that referenced the old frame counts has been updated to use the corrected tick counts. The rendering frame rate (60 FPS, `requestAnimationFrame`) is unaffected.
+
+---
+
+## Decisions (architecture-silent values)
+
+The architecture states there are four ghosts and that Ghost AI "determines ghost movement and behaviour", but fixes no pathing algorithm, personality targets, release schedule, reversal rule, frightened movement rule, or same-tile tie-break. The following decisions close that gap and supersede the Manhattan-distance movement decision from GAMEPLAY-STORY-003 (GAP-002, rule 2) and the flee-to-maximum-distance rule from GAMEPLAY-STORY-004 (Decisions rule 3), because those rules caused the bugs listed in the Open Questions below.
+
+1. **Pathfinding — BFS over walkable tiles.** Ghost AI computes the shortest path from a ghost's current tile to its target tile using BFS over tiles where `Maze.isWalkable()` is `true`. At each junction the ghost takes the first step of that path. If no path exists the ghost stays on its current tile. Manhattan distance is never used for movement decisions.
+
+2. **Ghost personalities and target tiles.** Ghosts are numbered 0–3. On each frame each ghost computes its target tile according to its personality:
+   - Ghost 0 (chaser): target = PacMan's current tile.
+   - Ghost 1 (ambusher): target = the tile 4 steps ahead of PacMan in PacMan's current direction. If that tile is a wall or out of bounds, the target is the nearest walkable tile along that direction; if no walkable tile exists in that direction within 4 steps, target falls back to PacMan's current tile.
+   - Ghost 2 (flanker): target = the tile 4 steps behind PacMan in PacMan's current direction (opposite of Ghost 1). Same fallback rule.
+   - Ghost 3 (patrol): if the BFS distance from Ghost 3's current tile to PacMan's tile is greater than 8 tiles, target = PacMan's tile; otherwise target = Ghost 3's assigned corner tile.
+   - Corner tiles (constants): `CORNER_GHOST3 = { row: 1, col: MAZE_COLS - 2 }` (top-right walkable corner). The exact row/column index depends on the fixed maze layout. **This constant must be verified against the real layout before implementation** (OQ-007-001).
+
+3. **Release from the ghost box.** Each ghost i leaves the box after `GHOST_RELEASE_TICKS[i]` ticks from game start: `[0, 4, 8, 12]` (= `[0, 0.5, 1, 1.5] × TICKS_PER_SECOND`). Before release a ghost stays on its start tile inside the box. At release Ghost AI computes a BFS path from the ghost's start tile to the first walkable corridor tile outside the box (the box exit tile, a constant `BOX_EXIT_TILE`). The ghost follows this path one step per tick until it reaches `BOX_EXIT_TILE`, after which normal personality targeting applies. **`BOX_EXIT_TILE` must be confirmed from the fixed maze layout before implementation** (OQ-007-001).
+
+4. **Eaten-ghost return and re-release.** When a ghost is eaten (GAMEPLAY-STORY-004) it returns to its start tile by following the BFS shortest path from wherever it was eaten (one step per tick, same speed as normal movement, `vulnerable` state cleared immediately on eating). Box tiles are treated as walkable during this return path only (OQ-007-004). Once back on its start tile the same `GHOST_RELEASE_TICKS[i]` delay restarts; the ghost waits that many ticks before exiting the box again.
+
+5. **No reversing.** A ghost never moves back to the tile it came from (its previous tile) in the same step, unless that is the only walkable neighbour reachable by BFS, or the mode just changed to or from vulnerable (the frame the power pellet is collected, and the frame the vulnerability window expires). On those two transition frames the no-reverse rule is lifted for that frame only.
+
+6. **Frightened movement.** When a ghost is vulnerable, at a junction (a tile with two or more walkable neighbours excluding the previous tile) the ghost picks a walkable direction uniformly at random, excluding reverse, using an injectable seeded RNG (`GhostAI` accepts an `rng: () => number` parameter, defaulting to `Math.random`). Vulnerable ghosts advance one step every 2 frames (half speed); on odd frames they stay on their current tile.
+
+7. **Vulnerability end.** At tick `powerPelletTick + 48` (the first tick after the 48-tick window closes, `VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`) every ghost that has not been eaten transitions from `vulnerable = true` to `vulnerable = false` in the same Game Engine tick, and the Renderer draws them in `GHOST_COLOR = "#ff2121"` from that tick onward. This transition is enforced through GameEngine → GameState → Renderer, not only inside GhostAI.
+
+8. **Same-tile collision tie-break.** If two ghosts would arrive at the same tile in the same frame, the lower-index ghost takes the computed step and the higher-index ghost stays on its previous tile (it retries its BFS next frame). This prevents any two ghosts from ever occupying the same tile at the end of a frame.
+
+9. **Ghost 2 stationary fallback.** If PacMan has not moved since game start (direction is undefined), Ghost 2 targets PacMan's current tile (same as Ghost 0). (OQ-007-003 resolved to this default.)
+
+10. **Re-release during active vulnerability window.** A ghost released from the box during an active vulnerability window starts with `vulnerable = true`. (OQ-007-005 resolved to yes.)
+
+---
+
+## Open Questions
+
+**OQ-007-001 — Corner tile and box exit tile coordinates.**
+Decisions 2 and 3 name `CORNER_GHOST3` and `BOX_EXIT_TILE` as constants derived from the fixed maze layout. The exact coordinates are not in the architecture. They must be read from the layout array and recorded as named constants in the codebase before GAMEPLAY-FE-007.1 is implemented.
+
+**OQ-007-002 — BFS tie-break direction when multiple first steps are equidistant.**
+When two or more first steps yield equally short BFS paths, the tie-break is the fixed order up, left, down, right (matching GAMEPLAY-STORY-003 GAP-002, rule 2). Confirm before coding if a different order is preferred.
+
+**OQ-007-003 — Ghost 2 (flanker) "behind" direction when PacMan is stationary.**
+Resolved by Decision 9: Ghost 2 falls back to PacMan's current tile. No further action needed unless overridden.
+
+**OQ-007-004 — Eaten-ghost return path through box interior.**
+Resolved by Decision 4: box tiles are treated as walkable for the return path only. Confirm whether the box interior tiles are represented as a distinct tile type (e.g. `BOX`) or as walls in the fixed layout, since the BFS implementation must check this.
+
+**OQ-007-005 — Ghost re-released during active vulnerability window.**
+Resolved by Decision 10: the ghost starts vulnerable. No further action needed unless overridden.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the four ghosts to navigate via shortest-path BFS, each follow a distinct target strategy, leave the ghost box on a staggered schedule, and during a power pellet move randomly at half speed — with the vulnerability colour restored to normal at exactly tick 48
+SO THAT the ghosts look and behave distinctly, never get stuck on walls, and the power-pellet window ends reliably, without any network round trips
+
+### SCENARIO 1: Ghosts spread out from start — four distinct positions after 5 ticks
+
+**Scenario ID**: GAMEPLAY-STORY-007-S1
+
+**GIVEN**
+* A game is in progress from tick 0 (Vitest environment, no browser or canvas)
+* `GHOST_RELEASE_TICKS = [0, 4, 8, 12]`
+* The maze is fully walkable around the box exit
+
+**WHEN**
+* The Game Engine processes 5 ticks
+
+**THEN**
+* Ghost 0 and Ghost 1 are both outside the box and on different tiles (Ghost 0 released at tick 0, Ghost 1 at tick 4)
+* Ghost 2 and Ghost 3 are still on their respective start tiles inside the box (Ghost 2 releases at tick 8, Ghost 3 at tick 12)
+* No two ghosts share the same tile at the end of tick 5
+
+### SCENARIO 2: Vulnerable ghosts return to `#ff2121` at exactly tick 48 (Q1, Q2)
+
+**Scenario ID**: GAMEPLAY-STORY-007-S2
+
+**GIVEN**
+* A power pellet was collected on tick 0 and no ghost has been eaten since
+* All four ghosts are outside the box and have `vulnerable = true`
+
+**WHEN**
+* The Game Engine processes tick 48 and then the Renderer draws that tick
+
+**THEN**
+* All four ghosts have `vulnerable = false` in the game state at the end of tick 48
+* The Renderer draws every ghost with fill colour `#ff2121` in that tick
+* No ghost is drawn with `#2121ff` across 10 further ticks
+
+### SCENARIO 3: Ghost never gets stuck — BFS guarantees progress when a path exists
+
+**Scenario ID**: GAMEPLAY-STORY-007-S3
+
+**GIVEN**
+* Ghost 0 is on a corridor tile that has an open BFS path to PacMan's tile
+* The game runs for 10 consecutive frames
+
+**WHEN**
+* The Game Engine processes those 10 frames
+
+**THEN**
+* Ghost 0's BFS distance to PacMan decreases by at least 1 over those 10 frames
+* Ghost 0 never occupies a wall tile across those 10 frames
+
+### SCENARIO 4: Two ghosts never share a tile at frame end
+
+**Scenario ID**: GAMEPLAY-STORY-007-S4
+
+**GIVEN**
+* Ghost 0 and Ghost 1 both compute the same tile T as their BFS next step in the same frame
+
+**WHEN**
+* The Game Engine resolves that frame
+
+**THEN**
+* Ghost 0 (lower index) moves to tile T
+* Ghost 1 stays on its previous tile
+* No two ghosts share the same tile at the end of the frame
+
+---
+
+## INFRA Sub-Stories
+
+INFRA Deployment: reference — GAMEPLAY-INFRA-001.1 (web Compose service, local `docker build`/`docker run` on `http://localhost:8080`); no additional deployment work is needed for this story.
+
+INFRA Data store: N/A — ghost state (position, previous tile, release frame counter, vulnerable flag) is in-memory game state inside the Game Client; it is not persisted (`05-building-block-view.md` §"Bounded Contexts": "Lives only in the browser during a game; not persisted").
+
+INFRA Events: N/A — the Gameplay context has no message queues or event topics (`05-building-block-view.md` §"Bounded Contexts").
+
+INFRA Monitoring: reference — GAMEPLAY-INFRA-001.2 (Vitest in a Node 20 container, run locally with `docker run`). Ghost AI BFS and release tests are part of the Q2 scope ("Vitest tests for Game Engine, Maze, Ghost AI, and Scoring execute and pass"); no new INFRA sub-story is needed.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — Ghost AI, BFS pathing, release scheduling, and frightened movement run entirely in the Game Client browser. There is no server-side component in the Gameplay bounded context (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-007.1: Replace Ghost AI movement with BFS shortest-path targeting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI ("Determines ghost movement and behaviour")
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- `12-glossary.md` §"Domain Terms" — Ghost, Maze
+
+AS A developer
+I WANT `GhostAI.nextStep(ghost, gameState)` to compute the first step of a BFS shortest path from the ghost's current tile to its personality-driven target tile, never to a wall tile, and to return the ghost's current tile if no path exists
+SO THAT all four ghosts navigate correctly through the maze without getting stuck, satisfying Q2 and superseding the Manhattan-distance rule from GAMEPLAY-FE-003.1
+
+> Supersedes GAMEPLAY-FE-003.1 (Manhattan distance). Personality targets follow Decisions rule 2. BFS tie-break follows up, left, down, right (OQ-007-002).
+
+#### SCENARIO 1: Ghost 0 (chaser) moves one BFS step toward PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S1
+
+**GIVEN**
+* A `GhostAI` with a known corridor maze (Vitest, no browser or canvas)
+* Ghost 0 is at tile `(5, 1)` and PacMan is at tile `(5, 9)`
+* Row 5, columns 1–9 is fully walkable
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called once
+
+**THEN**
+* The returned tile is `(5, 2)` — the first BFS step toward `(5, 9)`
+* `Maze.isWalkable({row:5, col:2})` is `true`
+* No network call is made
+
+#### SCENARIO 2: Ghost stays put when no BFS path exists (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S2
+
+**GIVEN**
+* Ghost 0 is enclosed by wall tiles on all four neighbours
+* PacMan is on a reachable tile elsewhere in the maze
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called once
+
+**THEN**
+* The returned tile equals the ghost's current tile (no movement)
+* No exception is thrown
+
+#### SCENARIO 3: Ghost 1 (ambusher) targets 4 tiles ahead of PacMan (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S3
+
+**GIVEN**
+* PacMan is at `(5, 5)` moving right; tiles `(5, 6)`, `(5, 7)`, `(5, 8)`, `(5, 9)` are all walkable
+* Ghost 1 is at `(1, 1)`
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called
+
+**THEN**
+* The computed target tile is `(5, 9)` (4 steps ahead in the right direction)
+* The returned first step is the BFS first step from `(1, 1)` toward `(5, 9)`
+
+#### SCENARIO 4: Ghost 1 target falls back when 4 tiles ahead is a wall (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S4
+
+**GIVEN**
+* PacMan is at `(5, 5)` moving right; tile `(5, 6)` is a wall
+* Ghost 1 is at `(1, 1)`
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called
+
+**THEN**
+* The computed target tile is `(5, 5)` (fallback to PacMan's tile because no walkable tile exists 1–4 steps ahead)
+
+#### SCENARIO 5: Ghost 3 (patrol) switches target at BFS distance threshold 8 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S5
+
+**GIVEN**
+* Ghost 3 is at BFS distance 10 from PacMan (far away)
+
+**WHEN**
+* `GhostAI.nextStep(ghost3, gameState)` is called
+
+**THEN**
+* The computed target is PacMan's tile (distance > 8, chase mode)
+
+**GIVEN**
+* Ghost 3 is now at BFS distance 7 from PacMan (close)
+
+**WHEN**
+* `GhostAI.nextStep(ghost3, gameState)` is called again
+
+**THEN**
+* The computed target is `CORNER_GHOST3` (distance ≤ 8, corner mode)
+
+#### SCENARIO 6: BFS tie-break is up, left, down, right (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.1-S6
+
+**GIVEN**
+* Ghost G is at `(5, 5)` and two equally short BFS paths exist: one going up first and one going left first
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is the up neighbour `(4, 5)` (up wins the tie-break before left)
+
+---
+
+### GAMEPLAY-FE-007.2: Implement ghost release scheduling and eaten-ghost return
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI, Game Engine
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+
+AS A developer
+I WANT `GhostAI` to hold each ghost in its start tile until its `GHOST_RELEASE_TICKS[i]` tick, then guide it to `BOX_EXIT_TILE` via BFS before switching to personality targeting; and when a ghost is eaten, to guide it back to its start tile via BFS (treating box tiles as walkable) and restart the same delay
+SO THAT ghosts leave the box staggered and eaten ghosts return and re-release correctly, with no two ghosts on the same tile at any tick end
+
+#### SCENARIO 1: Ghost 0 leaves the box at tick 0 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S1
+
+**GIVEN**
+* A `GhostAI` initialised at tick 0 with `GHOST_RELEASE_TICKS = [0, 4, 8, 12]` (Vitest, no browser)
+* Ghost 0 is on its start tile inside the box; `BOX_EXIT_TILE` is a known walkable corridor tile
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called on tick 0
+
+**THEN**
+* The returned tile is a step toward `BOX_EXIT_TILE`, not PacMan's tile
+* `Maze.isWalkable(returnedTile)` is `true`
+
+#### SCENARIO 2: Ghost 1 stays inside the box until tick 4 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S2
+
+**GIVEN**
+* Tick counter is at tick 3
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called on tick 3
+
+**THEN**
+* The returned tile equals ghost 1's current tile (stays put)
+
+**WHEN**
+* `GhostAI.nextStep(ghost1, gameState)` is called on tick 4
+
+**THEN**
+* The returned tile is a BFS step toward `BOX_EXIT_TILE`
+
+#### SCENARIO 3: Eaten ghost returns to start tile via BFS, clearing vulnerable immediately (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S3
+
+**GIVEN**
+* Ghost 0 was eaten at tile `(10, 10)` and is now in the return state
+* Its start tile is `(13, 13)` (example; actual coordinates per OQ-007-001)
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called once
+
+**THEN**
+* The returned tile is a BFS step from `(10, 10)` toward `(13, 13)`
+* `ghost0.vulnerable` is `false`
+
+#### SCENARIO 4: Eaten ghost restarts its release delay on reaching its start tile (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S4
+
+**GIVEN**
+* Ghost 0's BFS return path reaches the start tile on tick F
+* `GHOST_RELEASE_TICKS[0] = 0`
+
+**WHEN**
+* `GhostAI.nextStep(ghost0, gameState)` is called on tick F
+
+**THEN**
+* The returned tile is a step toward `BOX_EXIT_TILE` (delay 0 for ghost 0, so it exits immediately)
+
+#### SCENARIO 5: Same-tile tie-break — lower-index ghost wins (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.2-S5
+
+**GIVEN**
+* Ghost 0 and Ghost 1 both compute the same tile T as their BFS next step in frame F
+
+**WHEN**
+* `GhostAI.resolveConflicts([ghost0, ghost1], nextSteps)` is called
+
+**THEN**
+* Ghost 0 is assigned tile T
+* Ghost 1 is assigned its previous tile (stays put this frame)
+* No two ghosts share the same tile at the end of frame F
+
+---
+
+### GAMEPLAY-FE-007.3: Implement no-reverse and frightened-movement rules
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Ghost AI
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+
+AS A developer
+I WANT `GhostAI` to exclude the previous tile from BFS candidates (no-reverse), lift the exclusion on mode transitions, and during frightened mode pick a random walkable direction (excluding reverse) from an injectable seeded RNG, moving only on even frames
+SO THAT ghosts never oscillate, frightened movement is random but reproducible in tests, and the no-reverse rule is correctly suspended on mode transitions
+
+#### SCENARIO 1: Ghost does not reverse (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S1
+
+**GIVEN**
+* Ghost G moved from tile A to tile B in the previous frame
+* BFS from tile B would compute tile A as the first step
+* At least one other walkable neighbour of B exists (tile C)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is tile C (or another walkable non-reverse neighbour), not tile A
+* Tile A is excluded from consideration
+
+#### SCENARIO 2: Ghost may reverse when it is the only option (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S2
+
+**GIVEN**
+* Ghost G moved from tile A to tile B; tile B's only walkable neighbour is tile A (a dead end)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is tile A (reversal is the only walkable move)
+
+#### SCENARIO 3: No-reverse rule is lifted on the frame a power pellet is collected (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S3
+
+**GIVEN**
+* Ghost G moved from A to B in the previous frame
+* A power pellet is collected in the current frame (mode changes to vulnerable)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called on this transition frame
+
+**THEN**
+* Tile A is a valid candidate for the returned tile (no-reverse exclusion is lifted this frame)
+
+#### SCENARIO 4: Frightened ghost picks random direction from seeded RNG, excluding reverse (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S4
+
+**GIVEN**
+* Ghost G is at a junction with walkable neighbours N, E, S (W is the previous tile and is excluded)
+* `GhostAI` was constructed with a seeded RNG that returns a fixed sequence
+* Ghost G has `vulnerable = true`
+* The current frame number is even (frightened movement frame)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called
+
+**THEN**
+* The returned tile is one of N, E, or S — never the previous tile W
+* Calling the method again with the same RNG seed and identical state returns the same tile (deterministic from seed)
+
+#### SCENARIO 5: Frightened ghost does not move on odd ticks (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.3-S5
+
+**GIVEN**
+* Ghost G has `vulnerable = true` and is at tile B
+* The current tick number is odd (e.g., tick 101)
+
+**WHEN**
+* `GhostAI.nextStep(G, gameState)` is called on tick 101
+
+**THEN**
+* The returned tile equals tile B (no movement on odd ticks during frightened mode)
+
+---
+
+### GAMEPLAY-FE-007.4: Enforce vulnerability-end transition through GameEngine → GameState → Renderer
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, Renderer
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002; ADR-001 §"Game loop and rendering"
+- `10-quality-requirements.md` Q1, Q2
+- `11-risks-and-technical-debts.md` R6
+
+AS A developer
+I WANT the Game Engine to set `ghost.vulnerable = false` for every non-eaten ghost at tick `powerPelletTick + 48` (`VULNERABLE_TICKS = 48`), and the Renderer to draw those ghosts in `#ff2121` from that tick onward, with the state transition observable through `GameState` and not only inside `GhostAI`
+SO THAT the 48-tick window ends reliably across the full component chain and no ghost stays blue forever, satisfying Q1 and R6
+
+#### SCENARIO 1: Game Engine flips all ghosts to non-vulnerable at tick 48 (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.4-S1
+
+**GIVEN**
+* A `GameEngine` with mocked `GhostAI` and mocked `Renderer` (Vitest, no browser or canvas)
+* A power pellet was collected on tick 0; tick counter is at 47
+* All four ghosts have `vulnerable = true` in `GameState`
+
+**WHEN**
+* `GameEngine.tick()` is called (tick 48)
+
+**THEN**
+* `GameState.ghosts` contains all four ghosts with `vulnerable = false`
+* `Renderer.drawFrame()` is called once with that updated `GameState`
+* No ghost in that `GameState` has `vulnerable = true`
+
+#### SCENARIO 2: Renderer uses `#ff2121` for every non-vulnerable ghost (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.4-S2
+
+**GIVEN**
+* A fake Canvas 2D context that records `fillStyle` values (Vitest, no browser)
+* A `GameState` where all four ghosts have `vulnerable = false`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* Every ghost drawing call uses `fillStyle = "#ff2121"`
+* No ghost drawing call uses `fillStyle = "#2121ff"`
+
+#### SCENARIO 3: Renderer uses `#2121ff` during the window, then `#ff2121` after (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-007.4-S3
+
+**GIVEN**
+* Tick 47: `GameState.ghosts` have `vulnerable = true`
+* Tick 48: `GameState.ghosts` have `vulnerable = false` (after Game Engine tick)
+
+**WHEN**
+* `Renderer.drawFrame()` is called with the tick-47 state, then with the tick-48 state
+
+**THEN**
+* In the tick-47 draw: every ghost drawing call uses `fillStyle = "#2121ff"`
+* In the tick-48 draw: every ghost drawing call uses `fillStyle = "#ff2121"`
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-007.1    (BFS targeting + personality targets — supersedes
+                      Manhattan-distance rule from GAMEPLAY-FE-003.1)
+       ↓
+GAMEPLAY-FE-007.2    (release scheduling + eaten-ghost return +
+                      same-tile conflict resolution)
+       ↓
+GAMEPLAY-FE-007.3    (no-reverse rule + mode-transition lift +
+                      frightened seeded-RNG movement + half-speed)
+       ↓
+GAMEPLAY-FE-007.4    (vulnerability-end transition enforced through
+                      GameEngine → GameState → Renderer)
+       ↓
+GAMEPLAY-STORY-007   (end-to-end: ghosts spread from box, never stack,
+                      never get stuck, blue window ends at exactly
+                      tick 48 in Renderer colour, 0 network calls)
+```
+
+---
+
+# GAMEPLAY-STORY-008: Leaderboard view and game controls
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `03-context-and-scope.md` §"Business Context" (player submits a score and reads results)
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client ("Submits the score with the ID token and reads the leaderboard; translates between contexts"), Renderer ("Draws the current game state to the HTML5 Canvas"), Game Engine
+- `06-runtime-view.md` §"View the leaderboard without login" ("returns them to the API Client for display"); §"Log in with Google Sign-In" ("The API Client redirects the player to Google Sign-In"); §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization" ("The SPA stores no client secret and keeps the ID token only for the current session"); §"Error Handling"
+- `09-architecture-decisions.md` ADR-002 ("game state is lost on reload" — New game must reset state without reloading the page); ADR-003 ("Delegate all login to Google Sign-In")
+- `10-quality-requirements.md` Q2
+
+---
+
+## Decisions
+
+1. **Single leaderboard section.** The page contains exactly one `<section class="leaderboard-panel">` element, rendered unconditionally in the JSX tree at all times. The "Leaderboard" button scrolls that section into view or toggles its visibility; it never mounts a second copy. Any component that previously rendered a leaderboard on button-click must be refactored to scroll-or-reveal instead of mount.
+
+2. **Leaderboard table structure.** The leaderboard section contains a `<table class="leaderboard-table">` with a `<thead>` row of four cells (`Rank`, `Player`, `Score`, `Time`) and a `<tbody>` of data rows. When the API returns an empty list the `<tbody>` contains one row with a single cell spanning all four columns: "No scores yet". When the fetch fails the `<tbody>` shows "Could not load leaderboard". Rank is a 1-based index from the array position; no double numbering (no `<ol>` inside a table cell).
+
+3. **Leaderboard refresh.** `APIClient.loadLeaderboard()` is called on two triggers: (a) immediately after a 201 response to a score submission, and (b) when "New game" is activated. No page reload occurs.
+
+4. **Game-over panel visibility.** The panel showing the final score, the submit-score control, the "Leaderboard" button, and the "New game" button is rendered whenever `isGameOver === true`. Opening the leaderboard section does not unmount this panel.
+
+5. **New game button.** A `<button class="new-game-btn">New game</button>` is present during active play (when `isGameOver === false`) and during the game-over state (when `isGameOver === true`). Activating it at any point resets the game to score 0, `STARTING_LIVES` = 3, ghosts in their start tiles inside the box, all pellets restored, and `isGameOver = false`. It does not sign the player out and does not submit any score.
+
+6. **Sign-out button.** A `<button class="sign-out-btn">Sign out</button>` is rendered only when `APIClient.isSignedIn()` returns `true`. It calls `google.accounts.id.disableAutoSelect()` on the real Google Sign-In library (the test injects a fake) and then drops the in-memory token so `APIClient.isSignedIn()` returns `false`. The player's display name (from the ID token's `name` claim) is shown in a `<span class="player-name">` while signed in; the span is absent when signed out. Sign-out does not modify game state (score, lives, ghosts, game-over flag) or submit any score.
+
+7. **Submit score after sign-out.** After a successful sign-out, if the player activates the submit-score control, the API Client must require sign-in first (same flow as an unsigned player, per LEADERBOARD-FE-001.1).
+
+---
+
+## Open Questions
+
+**OQ-008-001 — `google.accounts.id` injection in tests.**
+The real `window.google.accounts.id.disableAutoSelect` is not present in a Vitest/jsdom environment. The sign-out sub-story injects a fake `googleSignIn` dependency so the test can verify the call without importing the real SDK. Confirm whether the existing API Client already abstracts the Google SDK behind an injectable interface, or whether a new thin wrapper is needed. This must be resolved before GAMEPLAY-FE-008.3 is implemented.
+
+---
+
+## Original Story
+
+AS A player
+I WANT to see exactly one leaderboard section that reloads after submission and on new game, to have "New game" available at all times, and to be able to sign out without losing my game state
+SO THAT I never see duplicate UI, the leaderboard is always current, and I control my session independently of my game
+
+### SCENARIO 1: One leaderboard section, correct table structure (happy path)
+
+**Scenario ID**: GAMEPLAY-STORY-008-S1
+
+**GIVEN**
+* The SPA is running at `http://localhost:8080` and `GET /api/leaderboard` returns two entries
+
+**WHEN**
+* The player clicks "Leaderboard"
+
+**THEN**
+* Exactly one `<section class="leaderboard-panel">` element is present in the DOM
+* The `<table class="leaderboard-table">` has a `<thead>` with cells "Rank", "Player", "Score", "Time"
+* The `<tbody>` contains exactly 2 rows; the first row shows rank 1 and the highest score
+* No double numbering (no `1. 1.` pattern anywhere in the table)
+
+### SCENARIO 2: Leaderboard reloads after submission; game-over panel stays visible
+
+**Scenario ID**: GAMEPLAY-STORY-008-S2
+
+**GIVEN**
+* A game ended and the player submitted a score that returned 201
+* The game-over panel was visible before submission
+
+**WHEN**
+* The 201 response is processed
+
+**THEN**
+* `APIClient.loadLeaderboard()` is called exactly once more (the reload)
+* The leaderboard table shows the updated entries
+* The game-over panel (final score, submit control, "Leaderboard" button, "New game" button) is still visible
+
+### SCENARIO 3: "New game" resets state and reloads the leaderboard
+
+**Scenario ID**: GAMEPLAY-STORY-008-S3
+
+**GIVEN**
+* The game is in the game-over state with score 500 and 0 lives
+* The leaderboard is showing stale data
+
+**WHEN**
+* The player activates "New game"
+
+**THEN**
+* Score resets to 0, lives reset to `STARTING_LIVES` = 3, all pellets are restored, ghosts return to their start tiles, `isGameOver` = false — without a page reload
+* `APIClient.loadLeaderboard()` is called exactly once (the reload on new game)
+
+### SCENARIO 4: Sign-out drops the token and shows the player name while signed in
+
+**Scenario ID**: GAMEPLAY-STORY-008-S4
+
+**GIVEN**
+* The player is signed in and `<span class="player-name">` shows their display name
+* The game is in progress (not game over)
+
+**WHEN**
+* The player activates "Sign out"
+
+**THEN**
+* `APIClient.isSignedIn()` returns `false`
+* `google.accounts.id.disableAutoSelect()` was called exactly once (via the injected fake)
+* `<button class="sign-out-btn">` is no longer present in the DOM
+* `<span class="player-name">` is no longer present in the DOM
+* The game state (score, lives, ghost positions, game-over flag) is unchanged
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story extends the existing Game Client SPA; no new container, build step, volume, event, or monitoring configuration is required. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — this story is entirely within the Game Client. The only backend interaction is `GET /api/leaderboard` (already specified in LEADERBOARD-STORY-002) and `POST /api/scores` (LEADERBOARD-STORY-001). No new server-side component is added (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-008.1: Enforce a single leaderboard section with correct table structure
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Renderer context (SPA view)
+- `06-runtime-view.md` §"View the leaderboard without login"
+- `08-cross-cutting-concepts.md` §"Error Handling"
+- Decision rules 1, 2
+
+AS A player
+I WANT the SPA to render exactly one `<section class="leaderboard-panel">` containing a `<table class="leaderboard-table">` with the correct thead, data rows, empty-state row, and error-state row
+SO THAT the leaderboard is never duplicated, rank numbers are never doubled, and missing or failed data has a clear message
+
+#### SCENARIO 1: Table renders correct thead and data rows (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S1
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` resolves with `[{ rank: 1, name: "Alice", score: 1200, playTime: 60 }, { rank: 2, name: "Bob", score: 900, playTime: 45 }]` (Vitest / `renderToStaticMarkup` environment)
+
+**WHEN**
+* The leaderboard section renders
+
+**THEN**
+* Exactly one `<section class="leaderboard-panel">` exists in the output
+* The `<thead>` row contains cells with text "Rank", "Player", "Score", "Time" in that order
+* The `<tbody>` contains exactly 2 `<tr>` elements
+* The first `<tr>` contains cells "1", "Alice", "1200", and the play-time value
+* No `<ol>` element appears inside the table
+
+#### SCENARIO 2: Empty leaderboard shows "No scores yet" (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S2
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` resolves with `[]`
+
+**WHEN**
+* The leaderboard section renders
+
+**THEN**
+* The `<tbody>` contains exactly one `<tr>` with a cell whose text is "No scores yet"
+* The `<thead>` is still rendered with all four column headers
+
+#### SCENARIO 3: Fetch failure shows "Could not load leaderboard" (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S3
+
+**GIVEN**
+* `APIClient.loadLeaderboard()` rejects with a network error
+
+**WHEN**
+* The leaderboard section renders
+
+**THEN**
+* The `<tbody>` contains exactly one `<tr>` with a cell whose text is "Could not load leaderboard"
+* No uncaught exception propagates
+
+#### SCENARIO 4: "Leaderboard" button does not add a second section (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.1-S4
+
+**GIVEN**
+* The page has rendered once and the leaderboard section is already present
+
+**WHEN**
+* The "Leaderboard" button is activated
+
+**THEN**
+* The DOM still contains exactly one `<section class="leaderboard-panel">`
+* The section is scrolled into view or becomes visible (a `scrollIntoView` call or a visibility class change is recorded on the section element)
+
+---
+
+### GAMEPLAY-FE-008.2: Leaderboard reload after submission and on "New game"
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client
+- `06-runtime-view.md` §"Play a game and submit the score"; §"View the leaderboard without login"
+- Decision rules 3, 4, 5
+
+AS A player
+I WANT `APIClient.loadLeaderboard()` called automatically after a successful submission (201) and when I start a new game, so the leaderboard always reflects the latest scores
+SO THAT I see my own entry in the table as soon as it is stored, and so stale data is cleared when I start fresh
+
+#### SCENARIO 1: 201 response triggers exactly one leaderboard reload (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.2-S1
+
+**GIVEN**
+* `APIClient.submitScore()` resolves with HTTP 201 (fake fetch, Vitest environment)
+* `APIClient.loadLeaderboard` is a spy
+
+**WHEN**
+* The submission callback processes the 201 response
+
+**THEN**
+* `loadLeaderboard` has been called exactly once since the 201 arrived
+* The game-over panel (`isGameOver === true`) is still mounted
+
+#### SCENARIO 2: "New game" triggers a leaderboard reload and resets game state (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.2-S2
+
+**GIVEN**
+* `APIClient.loadLeaderboard` is a spy
+* The game is in the game-over state (score 500, lives 0)
+
+**WHEN**
+* The "New game" button is activated
+
+**THEN**
+* `loadLeaderboard` is called exactly once
+* The game state reflects score 0, lives 3, `isGameOver = false` — without a page reload (the same component instance is still mounted)
+
+#### SCENARIO 3: "New game" button is present during active play (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.2-S3
+
+**GIVEN**
+* The game is running (`isGameOver === false`, score 100, lives 2)
+
+**WHEN**
+* The component renders
+
+**THEN**
+* A `<button class="new-game-btn">` with text "New game" is present in the output
+* Activating it resets the game to score 0, lives 3, `isGameOver = false`
+
+---
+
+### GAMEPLAY-FE-008.3: Sign-in state display and sign-out
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client ("Submits the score with the ID token and reads the leaderboard; translates between contexts")
+- `06-runtime-view.md` §"Log in with Google Sign-In"
+- `08-cross-cutting-concepts.md` §"Authentication and Authorization" ("The SPA stores no client secret and keeps the ID token only for the current session")
+- `09-architecture-decisions.md` ADR-003
+- Decision rules 6, 7
+
+AS A player
+I WANT to see my name and a "Sign out" button only when I am signed in, and to have sign-out drop my token without changing my game state or submitting a score
+SO THAT I control my session independently of the game and the page never shows stale auth state
+
+#### SCENARIO 1: Player name and sign-out button appear when signed in (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S1
+
+**GIVEN**
+* `APIClient.isSignedIn()` returns `true` and the display name is "Alice" (Vitest / `renderToStaticMarkup`, fake sign-in state)
+
+**WHEN**
+* The component renders
+
+**THEN**
+* A `<span class="player-name">` with text "Alice" is present in the output
+* A `<button class="sign-out-btn">` with text "Sign out" is present in the output
+
+#### SCENARIO 2: Player name and sign-out button are absent when signed out (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S2
+
+**GIVEN**
+* `APIClient.isSignedIn()` returns `false`
+
+**WHEN**
+* The component renders
+
+**THEN**
+* No `<span class="player-name">` is present in the output
+* No `<button class="sign-out-btn">` is present in the output
+
+#### SCENARIO 3: Activating "Sign out" drops the token and calls disableAutoSelect (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S3
+
+**GIVEN**
+* `APIClient.isSignedIn()` returns `true` with display name "Alice"
+* A fake `googleSignIn` object with a `disableAutoSelect` spy is injected
+* The game is in progress: score 300, lives 2, `isGameOver = false`
+
+**WHEN**
+* The "Sign out" button is activated
+
+**THEN**
+* The injected `disableAutoSelect` spy was called exactly once
+* `APIClient.isSignedIn()` returns `false`
+* The game state is unchanged: score 300, lives 2, `isGameOver = false`
+* No POST to `/api/scores` was made
+
+#### SCENARIO 4: Submit score after sign-out requires sign-in (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-008.3-S4
+
+**GIVEN**
+* The player just signed out (`APIClient.isSignedIn()` is `false`)
+* The game is in the game-over state with a final score available
+
+**WHEN**
+* The player activates the submit-score control
+
+**THEN**
+* The API Client does not send a POST
+* The SPA shows the sign-in prompt (same state as an unsigned player per LEADERBOARD-FE-001.1)
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-008.1    (single leaderboard section + correct table structure)
+       ↓
+GAMEPLAY-FE-008.2    (leaderboard reload after 201 + on new game;
+                      new-game state reset; new-game button always visible)
+       ↓
+GAMEPLAY-FE-008.3    (sign-in state display + sign-out)
+       ↓
+GAMEPLAY-STORY-008   (end-to-end: one leaderboard section in browser,
+                      reload after 201, new game resets state,
+                      sign-out drops token without changing game)
+```
+
+---
+
+# GAMEPLAY-STORY-009: Dark arcade theme
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer ("Draws the current game state to the HTML5 Canvas"), Game Client ("Runs the game loop, renders the maze, handles input, computes the score, and talks to the API")
+- `08-cross-cutting-concepts.md` §"Testing Approach" ("Vitest unit tests for the Game Engine, Maze, Ghost AI, and Scoring, with no canvas or browser required. The Renderer and Input Handler get only thin integration checks.")
+- `09-architecture-decisions.md` ADR-001 §"Frontend" (React 18 SPA, TypeScript); ADR-002 ("Game logic must be written in TypeScript and kept separate from rendering")
+- `10-quality-requirements.md` Q2
+
+---
+
+## Decisions
+
+1. **Colour palette — CSS custom properties.** All colours are declared as CSS custom properties in one stylesheet file (e.g. `src/styles/arcade.css`). No colour value is hardcoded as an inline `style` prop in any component. The palette constants are:
+
+   | Variable | Value |
+   |----------|-------|
+   | `--color-bg` | `#000000` |
+   | `--color-text` | `#e0e0e0` |
+   | `--color-accent` | `#ffcc00` |
+   | `--color-btn-hover` | `#ffd700` |
+   | `--color-row-alt` | `#111111` |
+   | `--color-border` | `#333333` |
+
+2. **Typography.** Headings and button labels use the `--color-accent` value. Body text uses `--color-text`. These are achieved through CSS rules in the same stylesheet, not through inline styles.
+
+3. **Layout.** The game board (canvas) is centered horizontally. The leaderboard table occupies at most the width of the canvas (`max-width` matching the canvas width). No horizontal scrollbar appears at 800 px viewport width or wider; this is verified by checking the absence of `overflow-x: scroll` or `overflow-x: auto` on the `<body>` and by asserting the computed stylesheet contains no such rule for screens ≥ 800 px.
+
+4. **Table readability.** Leaderboard rows alternate background between `--color-bg` and `--color-row-alt` (zebra rows) OR borders use `--color-border`. At least one of these is declared in the stylesheet.
+
+5. **Button states.** Buttons declare a `:hover` rule using `--color-btn-hover` and a `:focus-visible` rule with a visible outline (minimum `outline-width: 2px`). These rules are present in the stylesheet text.
+
+6. **Class name contract.** The following class names are used by the components (required for testability):
+   - `game-wrapper` — the root container div
+   - `game-board` — the `<canvas>` element's wrapper or the canvas itself
+   - `leaderboard-panel` — the leaderboard section (defined in GAMEPLAY-STORY-008)
+   - `leaderboard-table` — the `<table>` (defined in GAMEPLAY-STORY-008)
+   - `new-game-btn` — the new-game button (defined in GAMEPLAY-STORY-008)
+   - `sign-out-btn` — the sign-out button (defined in GAMEPLAY-STORY-008)
+   - `player-name` — the signed-in player name span (defined in GAMEPLAY-STORY-008)
+   These names may not be changed in this story; if they conflict with existing code, that must be noted as an Open Question before implementation.
+
+7. **Canvas colours.** The Canvas drawing colours (PacMan yellow, ghost colours, maze wall colour, pellet colour) are already defined as constants in the Game Engine / Renderer TypeScript (`PACMAN_COLOR`, `GHOST_COLOR`, `VULNERABLE_COLOR`). They are not changed by this story.
+
+8. **Contrast.** The declared palette must satisfy WCAG AA large-text contrast between `--color-accent` (`#ffcc00`) on `--color-bg` (`#000000`), which yields a contrast ratio > 7:1. This is stated as a constant; no browser is required to verify it.
+
+---
+
+## Open Questions
+
+**OQ-009-001 — Existing inline styles.**
+If any component currently uses inline `style` props with colour values, they must be replaced by CSS class rules before this story is complete. The existence of such inline styles must be checked in the codebase before implementation begins. Flag any conflicts here.
+
+**OQ-009-002 — Font import.**
+A monospace or arcade-style font (e.g. `'Courier New'` or a Google Font) would strengthen the theme, but importing a web font adds an external dependency and a network request at load time. Decide whether a system monospace font is sufficient or whether a web font import is acceptable before GAMEPLAY-FE-009.1 is implemented.
+
+---
+
+## Original Story
+
+AS A player
+I WANT the game page to use a dark arcade look (black background, yellow accents, centered board, readable table) with all colours declared as CSS variables in one stylesheet
+SO THAT the visual style is consistent, maintainable, and verifiable without opening a browser
+
+### SCENARIO 1: Stylesheet declares all required CSS variables
+
+**Scenario ID**: GAMEPLAY-STORY-009-S1
+
+**GIVEN**
+* The arcade stylesheet file is read as raw text (no browser required)
+
+**WHEN**
+* The raw text is searched for each required variable name
+
+**THEN**
+* All six variables (`--color-bg`, `--color-text`, `--color-accent`, `--color-btn-hover`, `--color-row-alt`, `--color-border`) are declared with their specified values in the stylesheet text
+
+### SCENARIO 2: Components use the specified class names; no inline colour values
+
+**Scenario ID**: GAMEPLAY-STORY-009-S2
+
+**GIVEN**
+* The component source files are read as raw text
+
+**WHEN**
+* Each source file is searched for inline `style` props containing a colour value (hex string or `rgb(...)`)
+
+**THEN**
+* No inline colour value is found in any component source file
+* The class names `game-wrapper`, `game-board`, `leaderboard-panel`, `leaderboard-table`, `new-game-btn`, `sign-out-btn`, `player-name` each appear in at least one component source file
+
+### SCENARIO 3: Stylesheet contains button hover and focus rules
+
+**Scenario ID**: GAMEPLAY-STORY-009-S3
+
+**GIVEN**
+* The arcade stylesheet file is read as raw text
+
+**WHEN**
+* The raw text is searched for button state rules
+
+**THEN**
+* At least one `:hover` rule references `--color-btn-hover` or the value `#ffd700`
+* At least one `:focus-visible` rule declares `outline-width` of `2px` or greater
+
+### SCENARIO 4: Stylesheet contains a zebra or border rule for the leaderboard table
+
+**Scenario ID**: GAMEPLAY-STORY-009-S4
+
+**GIVEN**
+* The arcade stylesheet file is read as raw text
+
+**WHEN**
+* The raw text is searched for table row rules
+
+**THEN**
+* At least one of the following is present: a rule targeting `.leaderboard-table tr:nth-child(even)` or `.leaderboard-table tr:nth-child(odd)` with `--color-row-alt`, OR a rule targeting `.leaderboard-table td` or `.leaderboard-table th` with `border` using `--color-border`
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story adds and modifies static source files only. No new container, build step, volume, event topic, or monitoring configuration is introduced. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — theming is entirely within the Game Client; no server-side component is involved (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-009.1: Create the arcade stylesheet with the required CSS variables and rules
+
+**Architecture References**:
+- `09-architecture-decisions.md` ADR-001 §"Frontend" (React 18 SPA, TypeScript)
+- Decision rules 1, 2, 3, 4, 5
+
+AS A developer
+I WANT one stylesheet file (`src/styles/arcade.css`) that declares all six colour variables, applies them to body background and text, centers the game board, provides a leaderboard with zebra rows or borders, and declares hover and focus rules on buttons
+SO THAT every component that imports this stylesheet gets a consistent dark arcade look without any inline colour values, verifiable by reading the stylesheet as raw text
+
+#### SCENARIO 1: Stylesheet declares all six colour variables with correct values (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S1
+
+**GIVEN**
+* `fs.readFileSync('src/styles/arcade.css', 'utf-8')` is called in a Vitest test (Node 20, no browser)
+
+**WHEN**
+* The raw text is checked for each variable declaration
+
+**THEN**
+* The text contains `:root {` or a selector block that declares all of:
+  `--color-bg: #000000`, `--color-text: #e0e0e0`, `--color-accent: #ffcc00`, `--color-btn-hover: #ffd700`, `--color-row-alt: #111111`, `--color-border: #333333`
+
+#### SCENARIO 2: Stylesheet contains body background and text rules (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S2
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for body-level rules
+
+**THEN**
+* A rule targeting `body` or `html` sets `background` or `background-color` to `var(--color-bg)` or `#000000`
+* A rule targeting `body` or `html` sets `color` to `var(--color-text)` or `#e0e0e0`
+
+#### SCENARIO 3: Stylesheet contains a centering rule for the game board (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S3
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for centering rules
+
+**THEN**
+* A rule targeting `.game-board` or `.game-wrapper` declares `margin: 0 auto` or `display: flex` with `justify-content: center`
+
+#### SCENARIO 4: Stylesheet contains hover and focus rules for buttons (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S4
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for button state rules
+
+**THEN**
+* A `:hover` selector on a button class or the `button` element sets background or color to `var(--color-btn-hover)` or `#ffd700`
+* A `:focus-visible` selector on a button class or the `button` element sets `outline-width` to `2px` or more
+
+#### SCENARIO 5: Stylesheet contains a leaderboard zebra or border rule (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.1-S5
+
+**GIVEN**
+* The stylesheet raw text is loaded as in S1
+
+**WHEN**
+* The text is searched for table rules
+
+**THEN**
+* At least one of the following is true:
+  - A rule matching `.leaderboard-table tr:nth-child(even)` or `.leaderboard-table tr:nth-child(odd)` sets background to `var(--color-row-alt)` or `#111111`
+  - A rule matching `.leaderboard-table td` or `.leaderboard-table th` declares a `border` property referencing `var(--color-border)` or `#333333`
+
+---
+
+### GAMEPLAY-FE-009.2: Apply class names to all components
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer, Game Client
+- `08-cross-cutting-concepts.md` §"Testing Approach"
+- Decision rules 6, 7
+
+AS A developer
+I WANT every component to carry the class names specified in Decision 6 and to import `arcade.css`, with no inline colour values anywhere in the component source files
+SO THAT the stylesheet rules apply correctly and the colour palette is the single source of truth
+
+#### SCENARIO 1: Required class names appear in component source files (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.2-S1
+
+**GIVEN**
+* The component source files in `src/` are read as raw text in a Vitest test (Node 20, no browser)
+
+**WHEN**
+* Each required class name is searched across the raw text of all component files
+
+**THEN**
+* `game-wrapper` appears in at least one file
+* `game-board` appears in at least one file
+* `leaderboard-panel` appears in at least one file
+* `leaderboard-table` appears in at least one file
+* `new-game-btn` appears in at least one file
+* `sign-out-btn` appears in at least one file
+* `player-name` appears in at least one file
+
+#### SCENARIO 2: No inline colour values in component source files (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-009.2-S2
+
+**GIVEN**
+* The component source files are read as raw text
+
+**WHEN**
+* Each file is searched for the pattern `style=` followed by a hex colour (`#[0-9a-fA-F]{3,6}`) or `rgb(...)` within the same attribute value
+
+**THEN**
+* No such pattern is found in any component file
+* The pattern `import.*arcade.css` appears in at least one component or entry file
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-009.1    (arcade.css — variables, body rules, centering,
+                      table zebra/border, button hover/focus)
+       ↓
+GAMEPLAY-FE-009.2    (class names on all components; arcade.css imported;
+                      no inline colours)
+       ↓
+GAMEPLAY-STORY-009   (end-to-end: stylesheet raw text declares all variables;
+                      components use class names; no inline colours;
+                      no horizontal scroll at 800 px)
 ```

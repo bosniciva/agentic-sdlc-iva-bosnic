@@ -7,9 +7,13 @@
       "ES2022",
       "DOM"
     ],
+    "jsx": "react-jsx",
     "strict": true,
     "noEmit": true,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "types": [
+      "vite/client"
+    ]
   },
   "include": [
     "src",

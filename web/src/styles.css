@@ -1,0 +1,179 @@
+/*
+ * GAMEPLAY-STORY-009 — Dark arcade theme. ONE stylesheet.
+ * All colours are CSS custom properties on :root; NO inline colours in
+ * components. Canvas drawing colours (PacMan/maze/ghost/pellet) are unchanged
+ * constants in the Renderer. No web font; system monospace (OQ-009-002).
+ */
+
+:root {
+  --color-bg: #000000;
+  --color-text: #e0e0e0;
+  --color-accent: #ffcc00;
+  --color-btn-hover: #ffd700;
+  --color-row-alt: #111111;
+  --color-border: #333333;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Dark arcade background + body text (GAMEPLAY-FE-009.1-S2). */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--color-bg);
+  background-color: var(--color-bg);
+  color: var(--color-text);
+  font-family: "Courier New", Courier, monospace;
+}
+
+/* No horizontal scrollbar at >=800px viewport (GAMEPLAY-STORY-009 Decision 3). */
+body {
+  max-width: 100%;
+}
+
+/* Headings and button labels use the accent colour. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+button,
+.new-game-btn,
+.sign-out-btn,
+.open-leaderboard,
+.submit-score {
+  color: var(--color-accent);
+}
+
+h1,
+h2 {
+  text-align: center;
+}
+
+/* ---- Layout: centered board (GAMEPLAY-FE-009.1-S3) ---- */
+
+/* Root container. */
+.game-wrapper {
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Game board (canvas wrapper): centered horizontally. */
+.game-board {
+  margin: 0 auto;
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.game-board canvas {
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+/* ---- Leaderboard table (GAMEPLAY-STORY-008 + GAMEPLAY-STORY-009) ---- */
+
+.leaderboard-panel {
+  width: 100%;
+  max-width: 448px; /* at most the canvas width (28 * 16 = 448px) */
+  margin: 1.5rem auto;
+}
+
+.leaderboard-table {
+  width: 100%;
+  max-width: 448px; /* at most the canvas width */
+  border-collapse: collapse;
+  margin: 0.5rem auto 0;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+  border: 1px solid var(--color-border);
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+}
+
+.leaderboard-table th {
+  color: var(--color-accent);
+}
+
+/* Zebra rows OR borders; we do both (GAMEPLAY-FE-009.1-S5). */
+.leaderboard-table tr:nth-child(even) {
+  background: var(--color-row-alt);
+}
+
+.leaderboard-table tbody tr:nth-child(odd) {
+  background: var(--color-bg);
+}
+
+/* ---- Buttons (GAMEPLAY-FE-009.1-S4) ---- */
+
+button,
+.new-game-btn,
+.sign-out-btn,
+.open-leaderboard,
+.submit-score {
+  background: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 0.4rem 0.9rem;
+  margin: 0.25rem;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+button:hover,
+.new-game-btn:hover,
+.sign-out-btn:hover,
+.open-leaderboard:hover,
+.submit-score:hover {
+  background: var(--color-btn-hover);
+  border-color: var(--color-btn-hover);
+}
+
+button:focus-visible,
+.new-game-btn:focus-visible,
+.sign-out-btn:focus-visible,
+.open-leaderboard:focus-visible,
+.submit-score:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-width: 2px;
+  outline-offset: 2px;
+}
+
+button:disabled,
+.submit-score:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* session bar + status */
+.session-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.player-name {
+  color: var(--color-accent);
+}
+
+.game-status {
+  text-align: center;
+}
+
+.submission {
+  max-width: 448px;
+  margin: 1rem auto;
+  text-align: center;
+}
