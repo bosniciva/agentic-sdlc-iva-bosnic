@@ -175,6 +175,15 @@ export class GameEngine {
     return this.#paused;
   }
 
+  /** Ticks left in the active vulnerability window; 0 when inactive. */
+  vulnerabilityTicksRemaining(): number {
+    if (this.#vulnStartFrame < 0) return 0;
+    return Math.max(
+      0,
+      VULNERABLE_TICKS - (this.#frames - this.#vulnStartFrame),
+    );
+  }
+
   /**
    * Pause the game (GAMEPLAY-STORY-010): no ticks, no accumulated time.
    * No effect when the game is over.
@@ -182,12 +191,14 @@ export class GameEngine {
   pause(): void {
     if (this.#gameOver) return;
     this.#paused = true;
+    this.#accumulator = 0; // discard any partial time; no time debt
   }
 
   /** Resume the game; no time debt accumulates while paused. */
   resume(): void {
     if (this.#gameOver) return;
     this.#paused = false;
+    this.#accumulator = 0; // start fresh from zero accumulated time
   }
 
   /** The current tiles of the four ghosts (empty without a Ghost AI). */
