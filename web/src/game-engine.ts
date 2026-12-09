@@ -175,6 +175,11 @@ export class GameEngine {
     return this.#paused;
   }
 
+  /** True after the game-over condition has been reached. */
+  isGameOver(): boolean {
+    return this.#gameOver;
+  }
+
   /** Ticks left in the active vulnerability window; 0 when inactive. */
   vulnerabilityTicksRemaining(): number {
     if (this.#vulnStartFrame < 0) return 0;
@@ -213,6 +218,7 @@ export class GameEngine {
    */
   advance(deltaMs: number): void {
     if (this.#paused) return; // paused: discard elapsed time, no time debt
+    if (this.#gameOver) return; // game over: frozen; nothing advances
     this.#accumulator += deltaMs;
     while (this.#accumulator >= STEP_INTERVAL_MS) {
       this.tick();
