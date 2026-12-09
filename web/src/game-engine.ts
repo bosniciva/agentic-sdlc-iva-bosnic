@@ -202,6 +202,7 @@ export class GameEngine {
   /** Resume the game; no time debt accumulates while paused. */
   resume(): void {
     if (this.#gameOver) return;
+    if (!this.#paused) return; // already running; nothing to reset
     this.#paused = false;
     this.#accumulator = 0; // start fresh from zero accumulated time
   }
@@ -393,7 +394,13 @@ export class GameEngine {
       finalScore: this.#gameOver
         ? (this.#scoring?.finalScore?.() ?? this.#scoring?.currentScore() ?? 0)
         : undefined,
+      isPaused: this.#paused,
     };
+  }
+
+  /** Re-draw the current frame (e.g. after pause/resume toggles). */
+  renderCurrentFrame(): void {
+    this.#drawer.drawFrame(this.#state());
   }
 
   #step(from: Tile, dir: Intent): Tile {

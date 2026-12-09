@@ -20,6 +20,7 @@ interface GameInfo {
   score: number;
   lives: number;
   isGameOver: boolean;
+  isPaused: boolean;
 }
 
 /** Optional injection for tests; production uses real defaults. */
@@ -60,7 +61,10 @@ export function App(props: AppProps = {}) {
     score: 0,
     lives: STARTING_LIVES,
     isGameOver: initialGameOver !== null,
+    isPaused: false,
   });
+  /** Toggle pause/resume; set inside the game effect (GAMEPLAY-STORY-010). */
+  const togglePauseRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -76,13 +80,32 @@ export function App(props: AppProps = {}) {
     canvas.width = maze.width() * TILE_SIZE;
     canvas.height = maze.height() * TILE_SIZE;
 
-    const input = new InputHandler(window);
     const scoring = new Scoring();
     const renderer = new Renderer();
 
     // the Ghost AI chases PacMan, so it reads his tile from the engine
     let engine: GameEngine;
     const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
+
+    // GAMEPLAY-STORY-010: P key + Pause/Resume button share one toggle;
+    // re-draw the current frame so the "Paused" overlay appears/disappears.
+    const pauseTarget = {
+      pause(): void {
+        engine.pause();
+        engine.renderCurrentFrame();
+      },
+      resume(): void {
+        engine.resume();
+        engine.renderCurrentFrame();
+      },
+      isPaused(): boolean {
+        return engine.isPaused();
+      },
+      isGameOver(): boolean {
+        return engine.isGameOver();
+      },
+    };
+    const input = new InputHandler(window, pauseTarget);
     // GAMEPLAY-STORY-005 + STORY-006: forward score + play time UNCHANGED to
     // APIClient.receiveFinalScore AND surface game over to React, once.
     const handoff = createSubmissionHandoff(apiClient, setGameOver);
@@ -92,11 +115,13 @@ export function App(props: AppProps = {}) {
         score: state.score ?? 0,
         lives: state.lives ?? STARTING_LIVES,
         isGameOver: state.isGameOver ?? false,
+        isPaused: state.isPaused ?? false,
       };
       setGameInfo((prev) =>
         prev.score === next.score &&
         prev.lives === next.lives &&
-        prev.isGameOver === next.isGameOver
+        prev.isGameOver === next.isGameOver &&
+        prev.isPaused === next.isPaused
           ? prev
           : next,
       );
@@ -109,6 +134,14 @@ export function App(props: AppProps = {}) {
       ghostAI,
       handoff,
     );
+
+    /** Same toggle the P key dispatches; button hidden + no-op at game over. */
+    const togglePause = (): void => {
+      if (engine.isGameOver()) return;
+      if (engine.isPaused()) pauseTarget.resume();
+      else pauseTarget.pause();
+    };
+    togglePauseRef.current = togglePause;
 
     // 60 FPS render loop; the engine advances one tile-based step per
     // STEP_INTERVAL_MS (GAMEPLAY-FE-001.1-S4) and keeps PacMan's current
@@ -128,6 +161,7 @@ export function App(props: AppProps = {}) {
 
     return () => {
       cancelAnimationFrame(frameHandle);
+      togglePauseRef.current = () => {};
     };
   }, [apiClient, gameKey]);
 
@@ -144,7 +178,12 @@ export function App(props: AppProps = {}) {
     setGameOver(null); // confirmation no longer visible (GAMEPLAY-FE-006.1-S2)
     // GAMEPLAY-STORY-008-S3: score 0, STARTING_LIVES=3, pellets restored,
     // ghosts to start tiles, isGameOver=false, NO page reload.
-    setGameInfo({ score: 0, lives: STARTING_LIVES, isGameOver: false });
+    setGameInfo({
+      score: 0,
+      lives: STARTING_LIVES,
+      isGameOver: false,
+      isPaused: false,
+    });
     bumpGameKey(); // fresh score 0, 3 lives, fresh maze + fresh GhostAI + scoring
     bumpLeaderboard(); // GAMEPLAY-FE-008.2-S2: reload leaderboard once
   };
@@ -186,6 +225,19 @@ export function App(props: AppProps = {}) {
           <span className="score">{`Score ${gameInfo.score}`}</span>{" "}
           <span className="lives">{`Lives ${gameInfo.lives}`}</span>
         </p>
+        {/* GAMEPLAY-STORY-010: Pause/Resume toggle; hidden at game over.
+            Same dispatch as the P key. */}
+        {!gameInfo.isGameOver ? (
+          <button
+            type="button"
+            className="pause-btn"
+            onClick={() => {
+              togglePauseRef.current();
+            }}
+          >
+            {gameInfo.isPaused ? "Resume" : "Pause"}
+          </button>
+        ) : null}
         {/* GAMEPLAY-FE-008.2-S3 / GAMEPLAY-STORY-009: "New game" ALWAYS visible */}
         <button type="button" className="new-game-btn" onClick={startNewGame}>
           New game
