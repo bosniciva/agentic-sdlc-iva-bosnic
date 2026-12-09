@@ -20,6 +20,8 @@ export interface GameState {
   readonly isGameOver?: boolean;
   /** Frozen final score shown in the game-over overlay (GAMEPLAY-FE-005.3). */
   readonly finalScore?: number;
+  /** True while paused; triggers a "Paused" overlay (GAMEPLAY-FE-010.3). */
+  readonly isPaused?: boolean;
 }
 
 /** The slice of the Canvas 2D context the Renderer uses (mockable). */
@@ -148,6 +150,14 @@ export class Renderer {
     if (state.lives !== undefined) {
       context.fillStyle = "#ffffff";
       context.fillText(`Lives ${state.lives}`, maze.width() * TILE_SIZE - 64, 13);
+    }
+
+    // "Paused" overlay (GAMEPLAY-FE-010.3): shown while the game is paused.
+    if (state.isPaused === true) {
+      const cx = (maze.width() * TILE_SIZE) / 2;
+      const cy = (maze.height() * TILE_SIZE) / 2;
+      context.fillStyle = "#ffffff";
+      context.fillText("Paused", cx - 24, cy);
     }
 
     // Game-over overlay (GAMEPLAY-FE-005.3-S1)
