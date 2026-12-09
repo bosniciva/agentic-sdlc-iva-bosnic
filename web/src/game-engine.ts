@@ -165,6 +165,11 @@ export class GameEngine {
     return this.#frames;
   }
 
+  /** The direction PacMan is currently travelling, or null before first move. */
+  pacmanDirection(): Intent | null {
+    return this.#currentDir;
+  }
+
   /** True while the game is paused. */
   isPaused(): boolean {
     return this.#paused;
