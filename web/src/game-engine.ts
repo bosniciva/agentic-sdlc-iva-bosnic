@@ -127,6 +127,8 @@ export class GameEngine {
   #frames = 0;
   /** True after the game-over condition has been reached. */
   #gameOver = false;
+  /** True while the game is paused (GAMEPLAY-FE-010.1); no time advances. */
+  #paused = false;
   /** True after the handoff has been dispatched. */
   #handoffSent = false;
   /**
@@ -158,6 +160,31 @@ export class GameEngine {
     return this.#pacman;
   }
 
+  /** Frames processed since game start. */
+  tickCount(): number {
+    return this.#frames;
+  }
+
+  /** True while the game is paused. */
+  isPaused(): boolean {
+    return this.#paused;
+  }
+
+  /**
+   * Pause the game (GAMEPLAY-STORY-010): no ticks, no accumulated time.
+   * No effect when the game is over.
+   */
+  pause(): void {
+    if (this.#gameOver) return;
+    this.#paused = true;
+  }
+
+  /** Resume the game; no time debt accumulates while paused. */
+  resume(): void {
+    if (this.#gameOver) return;
+    this.#paused = false;
+  }
+
   /** The current tiles of the four ghosts (empty without a Ghost AI). */
   ghostTiles(): Tile[] {
     return [...this.#ghosts];
@@ -169,6 +196,7 @@ export class GameEngine {
    * over to the next call.
    */
   advance(deltaMs: number): void {
+    if (this.#paused) return; // paused: discard elapsed time, no time debt
     this.#accumulator += deltaMs;
     while (this.#accumulator >= STEP_INTERVAL_MS) {
       this.tick();
