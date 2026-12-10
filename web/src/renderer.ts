@@ -1,5 +1,16 @@
 import type { Maze, Tile } from "./maze";
+import type { Intent } from "./input-handler";
 import { GHOST_COLORS } from "./constants";
+
+/** Per-ghost renderer state (GAMEPLAY-STORY-011 Decision 7). */
+export interface GhostState extends Tile {
+  /** Last tile direction moved; null before first release. */
+  readonly direction?: Intent | null;
+  /** True while the ghost is frightened / vulnerable. */
+  readonly vulnerable?: boolean;
+  /** Per-ghost palette index; array order is fallback. */
+  readonly index?: number;
+}
 
 /** Everything the Renderer needs to draw one frame. */
 export interface GameState {
@@ -8,7 +19,7 @@ export interface GameState {
   /** Current score, drawn as text when present (GAMEPLAY-FE-002.3-S1). */
   readonly score?: number;
   /** Ghost tiles, drawn when present (GAMEPLAY-FE-003.4). */
-  readonly ghosts?: readonly Tile[];
+  readonly ghosts?: readonly GhostState[];
   /**
    * Ghost tiles with vulnerability flags (GAMEPLAY-FE-004.4).
    * When present, the renderer uses this instead of `ghosts` and applies
@@ -19,6 +30,8 @@ export interface GameState {
     vulnerable: boolean;
     /** Per-ghost palette index (GAMEPLAY-STORY-011); array order is fallback. */
     index?: number;
+    /** Last tile direction moved; null before first release (GAMEPLAY-FE-011.3). */
+    direction?: Intent | null;
   }[];
   /** Lives left, drawn as text when present (GAMEPLAY-FE-003.4). */
   readonly lives?: number;
@@ -74,6 +87,59 @@ const VOID_COLOR = "#000000";
 const PELLET_COLOR = "#ffb8ae";
 /** Colour for a vulnerable (fleeing) ghost (GAMEPLAY-FE-004.4-S1). */
 const VULNERABLE_COLOR = "#2121ff";
+
+/** Eye paint for classic ghosts (GAMEPLAY-STORY-011 Decision 4). */
+const GHOST_EYE_WHITE = "#ffffff";
+const GHOST_PUPIL_COLOR = "#0000bb";
+
+/** Pupil offset for the last movement direction; centred when `null`. */
+function pupilOffset(direction: Intent | null): { dx: number; dy: number } {
+  switch (direction) {
+    case "right":
+      return { dx: 1, dy: 0 };
+    case "left":
+      return { dx: -1, dy: 0 };
+    case "up":
+      return { dx: 0, dy: -1 };
+    case "down":
+      return { dx: 0, dy: 1 };
+    default:
+      return { dx: 0, dy: 0 };
+  }
+}
+
+/** Two white sclera with dark-blue direction-aware pupils per eye. */
+function drawGhostEyes(
+  context: Context2DLike,
+  x: number,
+  y: number,
+  direction: Intent | null,
+): void {
+  const eyeRadiusX = 2;
+  const eyeRadiusY = 2.5;
+  const pupilRadius = 1;
+  const eyeY = y + TILE_SIZE * 0.35;
+  const eyeXs = [x + TILE_SIZE * 0.3, x + TILE_SIZE * 0.7];
+  const offset = pupilOffset(direction);
+
+  for (const eyeX of eyeXs) {
+    context.fillStyle = GHOST_EYE_WHITE;
+    context.beginPath();
+    context.ellipse?.(eyeX, eyeY, eyeRadiusX, eyeRadiusY, 0, 0, 2 * Math.PI);
+    context.fill();
+
+    context.fillStyle = GHOST_PUPIL_COLOR;
+    context.beginPath();
+    context.arc(
+      eyeX + offset.dx,
+      eyeY + offset.dy,
+      pupilRadius,
+      0,
+      2 * Math.PI,
+    );
+    context.fill();
+  }
+}
 
 /**
  * Classic ghost body (GAMEPLAY-FE-011.2): rounded top semicircle and a
@@ -174,16 +240,26 @@ export class Renderer {
         context.fillStyle = gs.vulnerable
           ? VULNERABLE_COLOR
           : GHOST_COLORS[gs.index ?? ghostIndex] ?? GHOST_COLORS[0];
-        drawGhostBody(
-          context,
-          gs.tile.col * TILE_SIZE,
-          gs.tile.row * TILE_SIZE,
-        );
+        const ghostX = gs.tile.col * TILE_SIZE;
+        const ghostY = gs.tile.row * TILE_SIZE;
+        drawGhostBody(context, ghostX, ghostY);
+        if (!gs.vulnerable) {
+          drawGhostEyes(context, ghostX, ghostY, gs.direction ?? null);
+        }
       });
     } else {
-      (state.ghosts ?? []).forEach((ghost, index) => {
-        context.fillStyle = GHOST_COLORS[index] ?? GHOST_COLORS[0];
-        drawGhostBody(context, ghost.col * TILE_SIZE, ghost.row * TILE_SIZE);
+      (state.ghosts ?? []).forEach((ghost, ghostIndex) => {
+        const paletteIndex = ghost.index ?? ghostIndex;
+        const vulnerable = ghost.vulnerable === true;
+        context.fillStyle = vulnerable
+          ? VULNERABLE_COLOR
+          : GHOST_COLORS[paletteIndex] ?? GHOST_COLORS[0];
+        const ghostX = ghost.col * TILE_SIZE;
+        const ghostY = ghost.row * TILE_SIZE;
+        drawGhostBody(context, ghostX, ghostY);
+        if (!vulnerable) {
+          drawGhostEyes(context, ghostX, ghostY, ghost.direction ?? null);
+        }
       });
     }
 
