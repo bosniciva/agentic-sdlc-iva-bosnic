@@ -15,9 +15,14 @@ describe("GAMEPLAY-STORY-001-S2: PacMan is blocked by a wall", () => {
     // THEN
     // pacman's tile position is unchanged
     expect(engine.pacmanTile()).toEqual({ row: 23, col: 14 }); // nosec
-    // the renderer drew the same position on the canvas: PacMan is an
-    // arc circle centred on tile (23, 14), the unchanged start tile
-    expect(context.arc).toHaveBeenCalledWith(232, 376, 7, 0, 2 * Math.PI); // nosec
+    // the renderer drew the same position on the canvas: PacMan's
+    // mouth-wedge arc is centred on tile (23, 14), the unchanged start tile
+    expect(
+      context.arc.mock.calls.some(
+        ([x, y, radius]: number[]) =>
+          x === 232 && y === 376 && radius === 7,
+      ),
+    ).toBe(true); // nosec
     // the game loop continues without error (reaching here proves it)
     expect(context.fillRect).toHaveBeenCalled(); // nosec
   });
