@@ -83,9 +83,14 @@ export function App(props: AppProps = {}) {
     const scoring = new Scoring();
     const renderer = new Renderer();
 
-    // the Ghost AI chases PacMan, so it reads his tile from the engine
+    // the Ghost AI chases PacMan, so it reads his tile and facing
+    // direction from the engine (GAMEPLAY-FE-011.5 / classic character look)
     let engine: GameEngine;
-    const ghostAI = new GhostAI(maze, () => engine.pacmanTile());
+    const ghostAI = new GhostAI(
+      maze,
+      () => engine.pacmanTile(),
+      () => engine.pacmanDirection(),
+    );
 
     // GAMEPLAY-STORY-010: P key + Pause/Resume button share one toggle;
     // re-draw the current frame so the "Paused" overlay appears/disappears.
