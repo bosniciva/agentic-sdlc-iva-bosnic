@@ -10,7 +10,7 @@ import { LeaderboardScreen } from "./leaderboard-view";
 import { SubmissionPanel } from "./submission-panel";
 import { createSubmissionHandoff, type GameOverPayload } from "./submission-flow";
 import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
-import { loadBest, type PersonalBestStorage } from "./personal-best";
+import { handleGameOver, loadBest, type PersonalBestStorage } from "./personal-best";
 import { STARTING_LIVES } from "./constants";
 import type { GameState } from "./renderer";
 
@@ -95,7 +95,6 @@ export function App(props: AppProps = {}) {
   const [bestScore, setBestScore] = useState<number>(() =>
     loadBest(resolveStorage(props.storage)),
   );
-  void setBestScore; // wired for game over (GAMEPLAY-STORY-012)
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -144,7 +143,16 @@ export function App(props: AppProps = {}) {
     const input = new InputHandler(window, pauseTarget);
     // GAMEPLAY-STORY-005 + STORY-006: forward score + play time UNCHANGED to
     // APIClient.receiveFinalScore AND surface game over to React, once.
-    const handoff = createSubmissionHandoff(apiClient, setGameOver);
+    // GAMEPLAY-STORY-012: on game over, update personal best (local only,
+    // strictly-higher, storage errors isolated); submit flow unaffected.
+    const personalBestStorage = resolveStorage(props.storage);
+    const onGameOver = (payload: GameOverPayload): void => {
+      setBestScore((current) =>
+        handleGameOver(personalBestStorage, current, payload.score),
+      );
+      setGameOver(payload);
+    };
+    const handoff = createSubmissionHandoff(apiClient, onGameOver);
     const drawFrame = (state: GameState): void => {
       renderer.drawFrame(state, context);
       const next: GameInfo = {
