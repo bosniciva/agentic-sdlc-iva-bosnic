@@ -1,17 +1,17 @@
 /**
  * GAMEPLAY-FE-007.4-S2
  * With a GameState where every ghost is non-vulnerable, the Renderer draws
- * every ghost in #ff2121 and no ghost in #2121ff.
+ * every ghost in its own per-index colour (GHOST_COLORS[ghost.index], per
+ * GAMEPLAY-STORY-011) and none in vulnerable blue.
  */
 import { describe, expect, test, vi } from "vitest";
 import { Renderer } from "../src/renderer";
 import { Maze } from "../src/maze";
 import type { GameState } from "../src/renderer";
+import { GHOST_COLORS } from "../src/constants";
 
 const LAYOUT = ["#......#"];
 const VULNERABLE_COLOR = "#2121ff";
-const GHOST_COLOR = "#ff2121";
-const TILE_SIZE = 16;
 
 function makeCtx() {
   const calls: { style: unknown; type: string }[] = [];
@@ -37,8 +37,8 @@ const ghostTiles = [
   { row: 0, col: 4 },
 ];
 
-describe("GAMEPLAY-FE-007.4-S2: every non-vulnerable ghost is drawn red", () => {
-  test("given all four ghosts non-vulnerable when drawFrame runs then every ghost fill is #ff2121 and none is #2121ff", () => {
+describe("GAMEPLAY-FE-007.4-S2: every non-vulnerable ghost uses its own index colour", () => {
+  test("given all four ghosts non-vulnerable when drawFrame runs then every ghost fill uses GHOST_COLORS[ghost.index] and none is vulnerable blue", () => {
     // GIVEN
     const maze = new Maze(LAYOUT);
     const renderer = new Renderer();
@@ -52,13 +52,15 @@ describe("GAMEPLAY-FE-007.4-S2: every non-vulnerable ghost is drawn red", () => 
     // WHEN
     renderer.drawFrame(state, ctx);
 
-    // THEN — one red fill per ghost tile
-    const redGhostFills = ctx.calls.filter(
-      (c) => c.type === "fillRect" && c.style === GHOST_COLOR,
-    );
-    expect(redGhostFills).toHaveLength(ghostTiles.length); // nosec B101
+    // THEN — one own-colour fill per ghost tile
+    for (let i = 0; i < ghostTiles.length; i++) {
+      const matching = ctx.calls.filter(
+        (c) => c.type === "fillRect" && c.style === GHOST_COLORS[i],
+      );
+      expect(matching.length).toBeGreaterThanOrEqual(1); // nosec B101
+    }
 
-    // THEN — no blue ghost fill at all
+    // THEN — no vulnerable blue ghost fill at all
     const blueFills = ctx.calls.filter(
       (c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR,
     );
