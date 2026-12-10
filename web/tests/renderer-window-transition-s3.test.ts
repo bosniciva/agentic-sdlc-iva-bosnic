@@ -1,16 +1,17 @@
 /**
  * GAMEPLAY-FE-007.4-S3
  * The Renderer draws the tick-47 state (all vulnerable) in #2121ff and the
- * tick-48 state (all non-vulnerable) in #ff2121.
+ * tick-48 state (all non-vulnerable) in per-index GHOST_COLORS
+ * (GAMEPLAY-STORY-011).
  */
 import { describe, expect, test, vi } from "vitest";
 import { Renderer } from "../src/renderer";
 import { Maze } from "../src/maze";
 import type { GameState } from "../src/renderer";
+import { GHOST_COLORS } from "../src/constants";
 
 const LAYOUT = ["#......#"];
 const VULNERABLE_COLOR = "#2121ff";
-const GHOST_COLOR = "#ff2121";
 
 function makeCtx() {
   const calls: { style: unknown; type: string }[] = [];
@@ -44,8 +45,8 @@ function stateFor(maze: Maze, vulnerable: boolean): GameState {
   };
 }
 
-describe("GAMEPLAY-FE-007.4-S3: blue during the window, red after", () => {
-  test("given tick-47 ghosts vulnerable and tick-48 ghosts non-vulnerable when drawn in order then ghosts are #2121ff then #ff2121", () => {
+describe("GAMEPLAY-FE-007.4-S3: blue during the window, per-index colours after", () => {
+  test("given tick-47 ghosts vulnerable and tick-48 ghosts non-vulnerable when drawn in order then ghosts are #2121ff then GHOST_COLORS[ghost.index]", () => {
     // GIVEN
     const maze = new Maze(LAYOUT);
     const renderer = new Renderer();
@@ -62,14 +63,18 @@ describe("GAMEPLAY-FE-007.4-S3: blue during the window, red after", () => {
     );
     expect(blue47).toHaveLength(ghostTiles.length); // nosec B101
     expect(
-      tick47.calls.filter((c) => c.type === "fillRect" && c.style === GHOST_COLOR),
+      tick47.calls.filter(
+        (c) => c.type === "fillRect" && GHOST_COLORS.includes(c.style as string),
+      ),
     ).toHaveLength(0); // nosec B101
 
-    // THEN — tick 48 draws every ghost red
-    const red48 = tick48.calls.filter(
-      (c) => c.type === "fillRect" && c.style === GHOST_COLOR,
-    );
-    expect(red48).toHaveLength(ghostTiles.length); // nosec B101
+    // THEN — tick 48 draws every ghost in its own per-index colour
+    for (let i = 0; i < ghostTiles.length; i++) {
+      const matching = tick48.calls.filter(
+        (c) => c.type === "fillRect" && c.style === GHOST_COLORS[i],
+      );
+      expect(matching.length).toBeGreaterThanOrEqual(1); // nosec B101
+    }
     expect(
       tick48.calls.filter((c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR),
     ).toHaveLength(0); // nosec B101
