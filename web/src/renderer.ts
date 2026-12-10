@@ -35,6 +35,10 @@ export interface GameState {
   }[];
   /** Lives left, drawn as text when present (GAMEPLAY-FE-003.4). */
   readonly lives?: number;
+  /** Last accepted movement intent; null before first move (GAMEPLAY-FE-011.5). */
+  readonly pacmanDirection?: Intent | null;
+  /** Game-logic tick count; mouth parity uses even/odd (GAMEPLAY-FE-011.4). */
+  readonly tickCounter?: number;
   /** True after the game ends; triggers game-over overlay (GAMEPLAY-FE-005.3). */
   readonly isGameOver?: boolean;
   /** Frozen final score shown in the game-over overlay (GAMEPLAY-FE-005.3). */
@@ -91,6 +95,17 @@ const VULNERABLE_COLOR = "#2121ff";
 /** Eye paint for classic ghosts (GAMEPLAY-STORY-011 Decision 4). */
 const GHOST_EYE_WHITE = "#ffffff";
 const GHOST_PUPIL_COLOR = "#0000bb";
+
+/** PacMan eye paint (GAMEPLAY-STORY-011 Decision 6). */
+const PACMAN_EYE_COLOR = "#333333";
+
+/** Canvas angle for each PacMan direction; mouth opens this way. */
+const PACMAN_DIRECTION_ANGLES: Readonly<Record<Intent, number>> = {
+  right: 0,
+  down: Math.PI / 2,
+  left: Math.PI,
+  up: (3 * Math.PI) / 2,
+};
 
 /** Pupil offset for the last movement direction; centred when `null`. */
 function pupilOffset(direction: Intent | null): { dx: number; dy: number } {
@@ -193,17 +208,27 @@ export class Renderer {
       }
     }
 
-    // PacMan is drawn as a filled circle centred on his tile
-    // (GAMEPLAY-FE-001.4-S3); radius 7 is smaller than half a 16px tile.
-    context.beginPath();
-    context.arc(
-      pacman.col * TILE_SIZE + TILE_SIZE / 2,
-      pacman.row * TILE_SIZE + TILE_SIZE / 2,
-      7,
-      0,
-      2 * Math.PI,
-    );
+    // PacMan — filled arc with a mouth wedge facing pacmanDirection,
+    // tick-parity open/close animation, and a small dark eye
+    // (GAMEPLAY-FE-001.4-S3 as amended by GAMEPLAY-FE-011.4).
+    const pacmanCenterX = pacman.col * TILE_SIZE + TILE_SIZE / 2;
+    const pacmanCenterY = pacman.row * TILE_SIZE + TILE_SIZE / 2;
+    const pacmanDirection = state.pacmanDirection ?? "right";
+    const directionAngle = PACMAN_DIRECTION_ANGLES[pacmanDirection];
+    const tickCounter = state.tickCounter ?? 0;
+    const mouthWidth =
+      tickCounter % 2 === 0 ? Math.PI * 0.5 : Math.PI * 0.1;
+    const pacmanStartAngle = directionAngle + mouthWidth / 2;
+    const pacmanEndAngle = directionAngle + 2 * Math.PI - mouthWidth / 2;
+
     context.fillStyle = PACMAN_COLOR;
+    context.beginPath();
+    context.arc(pacmanCenterX, pacmanCenterY, 7, pacmanStartAngle, pacmanEndAngle);
+    context.fill();
+
+    context.fillStyle = PACMAN_EYE_COLOR;
+    context.beginPath();
+    context.arc(pacmanCenterX, pacmanCenterY - 3, 1, 0, 2 * Math.PI);
     context.fill();
 
     // Remaining standard pellets — radius 2 filled circles (GAMEPLAY-FE-002.3-S2)
