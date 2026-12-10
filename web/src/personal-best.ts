@@ -29,3 +29,20 @@ export function loadBest(storage: PersonalBestStorage): number {
   if (!Number.isInteger(parsed)) return 0; // not a valid integer
   return parsed;
 }
+
+/**
+ * Writes `score` under `PERSONAL_BEST_KEY`. Returns `true` when the write
+ * succeeded, `false` when `setItem()` threw (e.g. quota exceeded /
+ * blocked storage); errors never propagate and `bestScore` is left
+ * unchanged by callers when this returns `false`
+ * (GAMEPLAY-STORY-012 Decisions 4 + 6). Callers invoke this only when
+ * `finalScore > bestScore`.
+ */
+export function saveBest(storage: PersonalBestStorage, score: number): boolean {
+  try {
+    storage.setItem(PERSONAL_BEST_KEY, String(score));
+    return true;
+  } catch {
+    return false; // no error surfaced; in-memory best left unchanged
+  }
+}
