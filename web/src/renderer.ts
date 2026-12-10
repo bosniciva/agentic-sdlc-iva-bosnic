@@ -300,34 +300,62 @@ function ghostCount(state: GameState, source: GhostSourceKind): number {
   return 0;
 }
 
-function currentGhostAt(
+function ghostMatchesAt(
   state: GameState,
   source: GhostSourceKind,
   i: number,
-): GhostRenderSnapshot | null {
+  prev: GhostRenderSnapshot,
+): boolean {
   if (source === "ghostStates") {
     const gs = state.ghostStates?.[i];
-    if (gs === undefined) return null;
-    return {
-      row: gs.tile.row,
-      col: gs.tile.col,
-      vulnerable: gs.vulnerable === true,
-      direction: gs.direction ?? null,
-      index: gs.index ?? i,
-    };
+    if (gs === undefined) return false;
+    return (
+      prev.row === gs.tile.row &&
+      prev.col === gs.tile.col &&
+      prev.vulnerable === (gs.vulnerable === true) &&
+      prev.direction === (gs.direction ?? null) &&
+      prev.index === (gs.index ?? i)
+    );
   }
   if (source === "ghosts") {
     const ghost = state.ghosts?.[i];
-    if (ghost === undefined) return null;
-    return {
-      row: ghost.row,
-      col: ghost.col,
-      vulnerable: ghost.vulnerable === true,
-      direction: ghost.direction ?? null,
-      index: ghost.index ?? i,
-    };
+    if (ghost === undefined) return false;
+    return (
+      prev.row === ghost.row &&
+      prev.col === ghost.col &&
+      prev.vulnerable === (ghost.vulnerable === true) &&
+      prev.direction === (ghost.direction ?? null) &&
+      prev.index === (ghost.index ?? i)
+    );
   }
-  return null;
+  return false;
+}
+
+function storeGhostAt(
+  state: GameState,
+  source: GhostSourceKind,
+  i: number,
+  target: GhostRenderSnapshot,
+): void {
+  if (source === "ghostStates") {
+    const gs = state.ghostStates?.[i];
+    if (gs === undefined) return;
+    target.row = gs.tile.row;
+    target.col = gs.tile.col;
+    target.vulnerable = gs.vulnerable === true;
+    target.direction = gs.direction ?? null;
+    target.index = gs.index ?? i;
+    return;
+  }
+  if (source === "ghosts") {
+    const ghost = state.ghosts?.[i];
+    if (ghost === undefined) return;
+    target.row = ghost.row;
+    target.col = ghost.col;
+    target.vulnerable = ghost.vulnerable === true;
+    target.direction = ghost.direction ?? null;
+    target.index = ghost.index ?? i;
+  }
 }
 
 /** Content snapshot of everything the renderer draws; no per-frame allocations on match. */
@@ -388,14 +416,9 @@ function snapshotMatches(state: GameState, last: RenderSnapshot | null): boolean
   const count = ghostCount(state, source);
   if (last.ghosts.length !== count) return false;
   for (let i = 0; i < count; i++) {
-    const current = currentGhostAt(state, source, i);
     const prev = last.ghosts[i];
-    if (current === null || prev === undefined) return false;
-    if (prev.row !== current.row) return false;
-    if (prev.col !== current.col) return false;
-    if (prev.vulnerable !== current.vulnerable) return false;
-    if (prev.direction !== current.direction) return false;
-    if (prev.index !== current.index) return false;
+    if (prev === undefined) return false;
+    if (!ghostMatchesAt(state, source, i, prev)) return false;
   }
   return true;
 }
@@ -438,15 +461,8 @@ function storeSnapshot(state: GameState, last: RenderSnapshot | null): RenderSna
   snapshot.ghostSource = source;
   snapshot.ghosts.length = count;
   for (let i = 0; i < count; i++) {
-    const current = currentGhostAt(state, source, i);
     const target = snapshot.ghosts[i] ?? { row: 0, col: 0, vulnerable: false, direction: null, index: i };
-    if (current !== null) {
-      target.row = current.row;
-      target.col = current.col;
-      target.vulnerable = current.vulnerable;
-      target.direction = current.direction;
-      target.index = current.index;
-    }
+    storeGhostAt(state, source, i, target);
     snapshot.ghosts[i] = target;
   }
   return snapshot;
