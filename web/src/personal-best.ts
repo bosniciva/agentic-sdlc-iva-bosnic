@@ -18,16 +18,15 @@ export interface PersonalBestStorage {
  * (GAMEPLAY-STORY-012 Decisions 3 + 6).
  */
 export function loadBest(storage: PersonalBestStorage): number {
-  let raw: string | null;
   try {
-    raw = storage.getItem(PERSONAL_BEST_KEY);
+    const raw = storage.getItem(PERSONAL_BEST_KEY);
+    if (raw === null || typeof raw !== "string" || raw.trim() === "") return 0;
+    const parsed = Number(raw);
+    if (!Number.isInteger(parsed)) return 0; // not a valid integer
+    return parsed;
   } catch {
     return 0; // e.g. SecurityError / blocked storage; no error surfaced
   }
-  if (raw === null || raw.trim() === "") return 0;
-  const parsed = Number(raw);
-  if (!Number.isInteger(parsed)) return 0; // not a valid integer
-  return parsed;
 }
 
 /**

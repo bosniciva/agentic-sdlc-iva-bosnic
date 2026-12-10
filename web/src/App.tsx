@@ -95,6 +95,12 @@ export function App(props: AppProps = {}) {
   const [bestScore, setBestScore] = useState<number>(() =>
     loadBest(resolveStorage(props.storage)),
   );
+  /**
+   * In-memory mirror of `bestScore` for the game-over handler; lets us
+   * update storage OUTSIDE any React state updater (keeps it pure and
+   * `setItem` runs at most once per game over; React StrictMode safe).
+   */
+  const bestScoreRef = useRef<number>(bestScore);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -147,9 +153,13 @@ export function App(props: AppProps = {}) {
     // strictly-higher, storage errors isolated); submit flow unaffected.
     const personalBestStorage = resolveStorage(props.storage);
     const onGameOver = (payload: GameOverPayload): void => {
-      setBestScore((current) =>
-        handleGameOver(personalBestStorage, current, payload.score),
+      const nextBest = handleGameOver(
+        personalBestStorage,
+        bestScoreRef.current,
+        payload.score,
       );
+      bestScoreRef.current = nextBest;
+      setBestScore(nextBest);
       setGameOver(payload);
     };
     const handoff = createSubmissionHandoff(apiClient, onGameOver);
@@ -219,6 +229,10 @@ export function App(props: AppProps = {}) {
   };
 
   const startNewGame = () => {
+    // GAMEPLAY-STORY-012: read personal best again on new game; never reset it.
+    const nextBest = loadBest(resolveStorage(props.storage));
+    bestScoreRef.current = nextBest;
+    setBestScore(nextBest);
     setGameOver(null); // confirmation no longer visible (GAMEPLAY-FE-006.1-S2)
     // GAMEPLAY-STORY-008-S3: score 0, STARTING_LIVES=3, pellets restored,
     // ghosts to start tiles, isGameOver=false, NO page reload.
