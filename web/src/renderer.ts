@@ -14,7 +14,12 @@ export interface GameState {
    * When present, the renderer uses this instead of `ghosts` and applies
    * per-ghost colour. Existing tests that only set `ghosts` are unaffected.
    */
-  readonly ghostStates?: readonly { tile: Tile; vulnerable: boolean }[];
+  readonly ghostStates?: readonly {
+    tile: Tile;
+    vulnerable: boolean;
+    /** Per-ghost palette index (GAMEPLAY-STORY-011); array order is fallback. */
+    index?: number;
+  }[];
   /** Lives left, drawn as text when present (GAMEPLAY-FE-003.4). */
   readonly lives?: number;
   /** True after the game ends; triggers game-over overlay (GAMEPLAY-FE-005.3). */
@@ -39,6 +44,25 @@ export interface Context2DLike {
     endAngle: number,
   ): void;
   fill(): void;
+  /** Optional path commands used for classic ghost shape / eyes. */
+  moveTo?(x: number, y: number): void;
+  lineTo?(x: number, y: number): void;
+  quadraticCurveTo?(
+    controlX: number,
+    controlY: number,
+    x: number,
+    y: number,
+  ): void;
+  ellipse?(
+    x: number,
+    y: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number,
+  ): void;
+  closePath?(): void;
 }
 
 /** Side length of one maze tile in pixels. */
@@ -50,6 +74,37 @@ const VOID_COLOR = "#000000";
 const PELLET_COLOR = "#ffb8ae";
 /** Colour for a vulnerable (fleeing) ghost (GAMEPLAY-FE-004.4-S1). */
 const VULNERABLE_COLOR = "#2121ff";
+
+/**
+ * Classic ghost body (GAMEPLAY-FE-011.2): rounded top semicircle and a
+ * wavy bottom edge; no `fillRect`. The caller sets `fillStyle` first.
+ */
+function drawGhostBody(context: Context2DLike, x: number, y: number): void {
+  const width = TILE_SIZE;
+  const height = TILE_SIZE;
+  const radius = width / 2;
+  const bottomY = y + height;
+  const bottomSegments = 3;
+  const segmentWidth = width / bottomSegments;
+
+  context.beginPath();
+  context.moveTo?.(x, y + radius);
+  context.arc(x + radius, y + radius, radius, Math.PI, 2 * Math.PI);
+  context.lineTo?.(x + width, bottomY);
+
+  let currentX = x + width;
+  for (let i = 1; i <= bottomSegments; i++) {
+    const endX = x + width - i * segmentWidth;
+    const controlX = currentX - segmentWidth / 2;
+    const controlY = bottomY + (i % 2 === 1 ? 3 : -3);
+    context.quadraticCurveTo?.(controlX, controlY, endX, bottomY);
+    currentX = endX;
+  }
+
+  context.lineTo?.(x, y + radius);
+  context.closePath?.();
+  context.fill();
+}
 
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
@@ -118,23 +173,17 @@ export class Renderer {
       state.ghostStates.forEach((gs, ghostIndex) => {
         context.fillStyle = gs.vulnerable
           ? VULNERABLE_COLOR
-          : GHOST_COLORS[ghostIndex] ?? GHOST_COLORS[0];
-        context.fillRect(
+          : GHOST_COLORS[gs.index ?? ghostIndex] ?? GHOST_COLORS[0];
+        drawGhostBody(
+          context,
           gs.tile.col * TILE_SIZE,
           gs.tile.row * TILE_SIZE,
-          TILE_SIZE,
-          TILE_SIZE,
         );
       });
     } else {
       (state.ghosts ?? []).forEach((ghost, index) => {
-        context.fillStyle = GHOST_COLORS[index % GHOST_COLORS.length];
-        context.fillRect(
-          ghost.col * TILE_SIZE,
-          ghost.row * TILE_SIZE,
-          TILE_SIZE,
-          TILE_SIZE,
-        );
+        context.fillStyle = GHOST_COLORS[index] ?? GHOST_COLORS[0];
+        drawGhostBody(context, ghost.col * TILE_SIZE, ghost.row * TILE_SIZE);
       });
     }
 
