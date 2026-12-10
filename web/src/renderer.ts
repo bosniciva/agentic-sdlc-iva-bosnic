@@ -70,6 +70,8 @@ export interface Context2DLike {
   fill(): void;
   /** Optional paint for stroked vulnerable mouth. */
   strokeStyle?: unknown;
+  /** Blit a cached canvas image (static maze cache); optional for mocks. */
+  drawImage?(image: CanvasImageSource, dx: number, dy: number): void;
   /** Optional path commands used for classic ghost shape / eyes. */
   moveTo?(x: number, y: number): void;
   lineTo?(x: number, y: number): void;
@@ -411,6 +413,43 @@ function storeSnapshot(state: GameState, last: RenderSnapshot | null): RenderSna
   return snapshot;
 }
 
+/** Paint background + walls (the static maze); called once per maze per renderer. */
+function paintMazeWalls(context: Context2DLike, maze: Maze): void {
+  const width = maze.width();
+  const height = maze.height();
+  context.fillStyle = WALL_COLOR;
+  for (let row = 0; row < height; row++) {
+    for (let col = 0; col < width; col++) {
+      const char = maze.charAt({ row, col });
+      if (char === "#" || char === "x") {
+        context.fillRect(col * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
+      }
+    }
+  }
+}
+
+/** Build an offscreen canvas holding background + walls; null when unavailable. */
+function createStaticMazeCanvas(maze: Maze): HTMLCanvasElement | null {
+  try {
+    if (typeof document === "undefined") return null;
+    const width = maze.width() * TILE_SIZE;
+    const height = maze.height() * TILE_SIZE;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const offscreenContext = canvas.getContext("2d");
+    if (!offscreenContext) return null;
+    // Context2DLike-compatible surface; real canvas in browser.
+    const paintContext = offscreenContext as unknown as Context2DLike;
+    paintContext.fillStyle = VOID_COLOR;
+    paintContext.fillRect(0, 0, width, height);
+    paintMazeWalls(paintContext, maze);
+    return canvas;
+  } catch {
+    return null; // e.g. blocked canvas; per-frame fallback paints walls
+  }
+}
+
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
  * Pure drawing: no network calls, no game-state mutation.
@@ -420,6 +459,12 @@ export class Renderer {
   #renderSnapshot: RenderSnapshot | null = null;
   /** Context the last rendered frame was drawn to; re-render on a new target. */
   #renderContext: Context2DLike | null = null;
+  /** Offscreen cache holding background + walls, built once per maze (PERF-RENDER-S4). */
+  #staticMazeCanvas: HTMLCanvasElement | null = null;
+  /** Maze instance + dimensions the offscreen cache was built from. */
+  #staticMazeCanvasMaze: Maze | null = null;
+  #staticMazeCanvasWidth = -1;
+  #staticMazeCanvasHeight = -1;
 
   /**
    * Draw one frame. Skipped entirely when the visible state (tick counter,
@@ -439,20 +484,47 @@ export class Renderer {
     this.#renderContext = context;
   };
 
+  /** Return the cached offscreen static-maze canvas; build it once per maze. */
+  #staticMazeCanvasFor(maze: Maze): HTMLCanvasElement | null {
+    const width = maze.width() * TILE_SIZE;
+    const height = maze.height() * TILE_SIZE;
+    if (
+      this.#staticMazeCanvas !== null &&
+      this.#staticMazeCanvasMaze === maze &&
+      this.#staticMazeCanvasWidth === width &&
+      this.#staticMazeCanvasHeight === height
+    ) {
+      return this.#staticMazeCanvas;
+    }
+    const canvas = createStaticMazeCanvas(maze);
+    if (canvas === null) return null;
+    this.#staticMazeCanvas = canvas;
+    this.#staticMazeCanvasMaze = maze;
+    this.#staticMazeCanvasWidth = width;
+    this.#staticMazeCanvasHeight = height;
+    return canvas;
+  }
+
   #render(state: GameState, context: Context2DLike): void {
     const { maze, pacman } = state;
+    const canvasWidth = maze.width() * TILE_SIZE;
+    const canvasHeight = maze.height() * TILE_SIZE;
 
+    // clear dynamic tiles each rendered frame
     context.fillStyle = VOID_COLOR;
-    context.fillRect(0, 0, maze.width() * TILE_SIZE, maze.height() * TILE_SIZE);
+    context.fillRect(0, 0, canvasWidth, canvasHeight);
 
-    for (let row = 0; row < maze.height(); row++) {
-      for (let col = 0; col < maze.width(); col++) {
-        const char = maze.charAt({ row, col });
-        if (char === "#" || char === "x") {
-          context.fillStyle = WALL_COLOR;
-          context.fillRect(col * TILE_SIZE, row * TILE_SIZE, TILE_SIZE, TILE_SIZE);
-        }
+    // static maze (background + walls): painted ONCE to an offscreen
+    // canvas per maze; per frame just blit it. Fallback re-paints walls.
+    if (context.drawImage !== undefined) {
+      const staticCanvas = this.#staticMazeCanvasFor(maze);
+      if (staticCanvas !== null) {
+        context.drawImage(staticCanvas, 0, 0);
+      } else {
+        paintMazeWalls(context, maze);
       }
+    } else {
+      paintMazeWalls(context, maze);
     }
 
     // PacMan — filled arc with a mouth wedge facing pacmanDirection,
