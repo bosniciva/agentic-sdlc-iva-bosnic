@@ -59,3 +59,6 @@ export const GHOST_EAT_POINTS = 200;
 
 /** Lives at the start of a game (GAP-002, rule 1). */
 export const STARTING_LIVES = 3;
+
+/** Personal best final score, persisted in injectable storage (GAMEPLAY-STORY-012 Decision 1). */
+export const PERSONAL_BEST_KEY = "pacman.personalBest";
