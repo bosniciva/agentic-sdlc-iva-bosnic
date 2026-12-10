@@ -47,6 +47,13 @@ export interface GameState {
   readonly isPaused?: boolean;
 }
 
+/** Fully-populated state snapshot returned by GameEngine. */
+export interface EngineState extends GameState {
+  readonly pacmanDirection: Intent | null;
+  readonly tickCounter: number;
+  readonly ghosts: readonly GhostState[];
+}
+
 /** The slice of the Canvas 2D context the Renderer uses (mockable). */
 export interface Context2DLike {
   fillStyle: unknown;

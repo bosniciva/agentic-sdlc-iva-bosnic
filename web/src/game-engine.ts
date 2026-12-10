@@ -1,6 +1,6 @@
 import type { Maze, Tile } from "./maze";
 import type { Intent } from "./input-handler";
-import type { GameState } from "./renderer";
+import type { EngineState, GameState, GhostState } from "./renderer";
 import { STEP_INTERVAL_MS, TICKS_PER_SECOND, VULNERABLE_TICKS } from "./constants";
 
 /** What the engine reads from the Input Handler. */
@@ -379,7 +379,7 @@ export class GameEngine {
   }
 
   /** The GameState for the current position, including game-over data. */
-  #state(): GameState {
+  #state(): EngineState {
     return {
       maze: this.#maze,
       pacman: this.#pacman,
@@ -390,12 +390,19 @@ export class GameEngine {
         vulnerable: this.#ghostAI?.isVulnerableByIndex?.(i) ?? false,
       })),
       lives: this.#scoring?.livesRemaining?.(),
+      pacmanDirection: this.#currentDir,
+      tickCounter: this.#frames,
       isGameOver: this.#gameOver,
       finalScore: this.#gameOver
         ? (this.#scoring?.finalScore?.() ?? this.#scoring?.currentScore() ?? 0)
         : undefined,
       isPaused: this.#paused,
     };
+  }
+
+  /** Current renderer-facing game state snapshot. */
+  getState(): EngineState {
+    return this.#state();
   }
 
   /** Re-draw the current frame (e.g. after pause/resume toggles). */
