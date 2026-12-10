@@ -45,7 +45,7 @@ function makeCtx(): Ctx {
     fillText: () => {},
     beginPath: () => {},
     arc: () => {},
-    fill: () => {},
+    fill: () => { calls.push({ style: ctx.fillStyle }); },
   };
   return ctx;
 }
