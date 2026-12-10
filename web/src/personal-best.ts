@@ -46,3 +46,21 @@ export function saveBest(storage: PersonalBestStorage, score: number): boolean {
     return false; // no error surfaced; in-memory best left unchanged
   }
 }
+
+/**
+ * Game-over handler (GAMEPLAY-STORY-012 Decisions 4 + 6): when
+ * `finalScore > bestScore`, persist `finalScore` and return it as the new
+ * `bestScore`; an equal or lower score leaves storage and `bestScore`
+ * unchanged. A failed `setItem()` leaves `bestScore` unchanged. Never
+ * throws; the game-over panel and score-submit flow are unaffected.
+ */
+export function handleGameOver(
+  storage: PersonalBestStorage,
+  bestScore: number,
+  finalScore: number,
+): number {
+  if (finalScore > bestScore) {
+    if (saveBest(storage, finalScore)) return finalScore;
+  }
+  return bestScore;
+}
