@@ -68,6 +68,8 @@ export interface Context2DLike {
     endAngle: number,
   ): void;
   fill(): void;
+  /** Optional paint for stroked vulnerable mouth. */
+  strokeStyle?: unknown;
   /** Optional path commands used for classic ghost shape / eyes. */
   moveTo?(x: number, y: number): void;
   lineTo?(x: number, y: number): void;
@@ -87,6 +89,7 @@ export interface Context2DLike {
     endAngle: number,
   ): void;
   closePath?(): void;
+  stroke?(): void;
 }
 
 /** Side length of one maze tile in pixels. */
@@ -161,6 +164,43 @@ function drawGhostEyes(
     );
     context.fill();
   }
+}
+
+/** Vulnerable ghost face: two white eyes, no pupils, white zigzag mouth. */
+function drawVulnerableGhostFace(
+  context: Context2DLike,
+  x: number,
+  y: number,
+): void {
+  const eyeRadiusX = 2;
+  const eyeRadiusY = 2.5;
+  const eyeY = y + TILE_SIZE * 0.35;
+  const eyeXs = [x + TILE_SIZE * 0.3, x + TILE_SIZE * 0.7];
+
+  context.fillStyle = GHOST_EYE_WHITE;
+  for (const eyeX of eyeXs) {
+    context.beginPath();
+    context.ellipse?.(eyeX, eyeY, eyeRadiusX, eyeRadiusY, 0, 0, 2 * Math.PI);
+    context.fill();
+  }
+
+  // White zigzag mouth across the lower half of the body.
+  context.strokeStyle = GHOST_EYE_WHITE;
+  context.beginPath();
+  const mouthStartX = x + 3;
+  const mouthEndX = x + TILE_SIZE - 3;
+  const mouthY = y + TILE_SIZE * 0.68;
+  const teeth = 4;
+  const segmentWidth = (mouthEndX - mouthStartX) / teeth;
+  context.moveTo?.(mouthStartX, mouthY);
+  for (let i = 1; i <= teeth; i++) {
+    const mouthX = mouthStartX + i * segmentWidth;
+    const zigzagY = mouthY + (i % 2 === 1 ? 2 : -2);
+    context.lineTo?.(mouthX, zigzagY);
+  }
+  // End on the baseline at the right edge while retaining the zigzag.
+  context.lineTo?.(mouthEndX, mouthY);
+  context.stroke?.();
 }
 
 /**
@@ -275,7 +315,9 @@ export class Renderer {
         const ghostX = gs.tile.col * TILE_SIZE;
         const ghostY = gs.tile.row * TILE_SIZE;
         drawGhostBody(context, ghostX, ghostY);
-        if (!gs.vulnerable) {
+        if (gs.vulnerable) {
+          drawVulnerableGhostFace(context, ghostX, ghostY);
+        } else {
           drawGhostEyes(context, ghostX, ghostY, gs.direction ?? null);
         }
       });
@@ -289,7 +331,9 @@ export class Renderer {
         const ghostX = ghost.col * TILE_SIZE;
         const ghostY = ghost.row * TILE_SIZE;
         drawGhostBody(context, ghostX, ghostY);
-        if (!vulnerable) {
+        if (vulnerable) {
+          drawVulnerableGhostFace(context, ghostX, ghostY);
+        } else {
           drawGhostEyes(context, ghostX, ghostY, ghost.direction ?? null);
         }
       });
