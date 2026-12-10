@@ -16,9 +16,14 @@ describe("GAMEPLAY-STORY-001-S1: PacMan moves in a valid direction", () => {
     // THEN
     // pacman's tile position advanced exactly one tile to the right
     expect(engine.pacmanTile()).toEqual({ row: 23, col: 15 } as Tile); // nosec
-    // the renderer drew the updated position on the canvas: PacMan is an
-    // arc circle centred on tile (23, 15) (tile 16px, centre +8)
-    expect(context.arc).toHaveBeenCalledWith(248, 376, 7, 0, 2 * Math.PI); // nosec
+    // the renderer drew the updated position on the canvas: PacMan's
+    // mouth-wedge arc is centred on tile (23, 15) (tile 16px, centre +8)
+    expect(
+      context.arc.mock.calls.some(
+        ([x, y, radius]: number[]) =>
+          x === 248 && y === 376 && radius === 7,
+      ),
+    ).toBe(true); // nosec
     // 0 network requests were made during this frame
     expect(fetchRecorder).not.toHaveBeenCalled(); // nosec
   });
