@@ -10,11 +10,31 @@ import { LeaderboardScreen } from "./leaderboard-view";
 import { SubmissionPanel } from "./submission-panel";
 import { createSubmissionHandoff, type GameOverPayload } from "./submission-flow";
 import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
-import type { PersonalBestStorage } from "./personal-best";
+import { loadBest, type PersonalBestStorage } from "./personal-best";
 import { STARTING_LIVES } from "./constants";
 import type { GameState } from "./renderer";
 
 const TILE_SIZE = 16;
+
+/** No-op storage when none can be reached; reads yield nothing, writes are dropped. */
+const FALLBACK_STORAGE: PersonalBestStorage = {
+  getItem: () => null,
+  setItem: () => undefined,
+};
+
+/**
+ * Resolve the personal-best storage (GAMEPLAY-STORY-012 Decision 2):
+ * injected storage, else `window.localStorage`, else a no-op fallback.
+ * Storage errors are isolated inside `loadBest` / `saveBest`.
+ */
+function resolveStorage(injected?: PersonalBestStorage): PersonalBestStorage {
+  if (injected) return injected;
+  try {
+    return window.localStorage ?? FALLBACK_STORAGE;
+  } catch {
+    return FALLBACK_STORAGE; // e.g. blocked storage; game continues
+  }
+}
 
 /** Observable in-game info mirrored into React state (not DOM-scraped). */
 interface GameInfo {
@@ -71,6 +91,11 @@ export function App(props: AppProps = {}) {
   });
   /** Toggle pause/resume; set inside the game effect (GAMEPLAY-STORY-010). */
   const togglePauseRef = useRef<() => void>(() => {});
+  /** Personal best final score (GAMEPLAY-STORY-012); never sent to the API. */
+  const [bestScore, setBestScore] = useState<number>(() =>
+    loadBest(resolveStorage(props.storage)),
+  );
+  void setBestScore; // wired for game over (GAMEPLAY-STORY-012)
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -236,6 +261,8 @@ export function App(props: AppProps = {}) {
           <span className="score">{`Score ${gameInfo.score}`}</span>{" "}
           <span className="lives">{`Lives ${gameInfo.lives}`}</span>
         </p>
+        {/* GAMEPLAY-STORY-012: personal best, always shown; never sent to the API */}
+        <span className="best-score">{`Best: ${bestScore}`}</span>
         {/* GAMEPLAY-STORY-010: Pause/Resume toggle; hidden at game over.
             Same dispatch as the P key. */}
         {!gameInfo.isGameOver ? (
