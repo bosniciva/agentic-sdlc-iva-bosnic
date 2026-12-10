@@ -205,33 +205,72 @@ function drawVulnerableGhostFace(
   context.stroke?.();
 }
 
+/** Ghost body dimensions (classic 16×16 tile ghost). */
+const GHOST_WIDTH = TILE_SIZE;
+const GHOST_HEIGHT = TILE_SIZE;
+const GHOST_RADIUS = GHOST_WIDTH / 2;
+const GHOST_BOTTOM_Y = GHOST_HEIGHT;
+const GHOST_BOTTOM_SEGMENTS = 3;
+const GHOST_SEGMENT_WIDTH = GHOST_WIDTH / GHOST_BOTTOM_SEGMENTS;
+
+/** One quadratic curve point, relative to the ghost origin (x, y). */
+interface GhostBottomQuadratic {
+  readonly controlX: number;
+  readonly controlY: number;
+  readonly endX: number;
+  readonly endY: number;
+}
+
+/**
+ * Wavy-bottom quadratic curve points, precomputed ONCE at module load
+ * (PERF-RENDER-S4). Per ghost per frame we only translate them by the
+ * ghost origin; no per-frame point arithmetic. Geometry is unchanged.
+ */
+const GHOST_BOTTOM_QUADRATICS: readonly GhostBottomQuadratic[] = (() => {
+  const points: GhostBottomQuadratic[] = [];
+  let currentX = GHOST_WIDTH;
+  for (let i = 1; i <= GHOST_BOTTOM_SEGMENTS; i++) {
+    const endX = GHOST_WIDTH - i * GHOST_SEGMENT_WIDTH;
+    const controlX = currentX - GHOST_SEGMENT_WIDTH / 2;
+    const controlY = GHOST_BOTTOM_Y + (i % 2 === 1 ? 3 : -3);
+    const endY = GHOST_BOTTOM_Y;
+    points.push({ controlX, controlY, endX, endY });
+    currentX = endX;
+  }
+  return points;
+})();
+
+/** Shared text paint (score / lives / overlays); precomputed constant. */
+const TEXT_COLOR = "#ffffff";
+
+/** Fallback normal ghost colour when a per-index colour is missing. */
+const GHOST_FALLBACK_COLOR: string = GHOST_COLORS[0] ?? "#ff0000";
+
+/** Normal ghost colour for `index`, or the shared fallback. */
+function ghostColor(index: number): string {
+  return GHOST_COLORS[index] ?? GHOST_FALLBACK_COLOR;
+}
+
 /**
  * Classic ghost body (GAMEPLAY-FE-011.2): rounded top semicircle and a
  * wavy bottom edge; no `fillRect`. The caller sets `fillStyle` first.
  */
 function drawGhostBody(context: Context2DLike, x: number, y: number): void {
-  const width = TILE_SIZE;
-  const height = TILE_SIZE;
-  const radius = width / 2;
-  const bottomY = y + height;
-  const bottomSegments = 3;
-  const segmentWidth = width / bottomSegments;
-
   context.beginPath();
-  context.moveTo?.(x, y + radius);
-  context.arc(x + radius, y + radius, radius, Math.PI, 2 * Math.PI);
-  context.lineTo?.(x + width, bottomY);
+  context.moveTo?.(x, y + GHOST_RADIUS);
+  context.arc(x + GHOST_RADIUS, y + GHOST_RADIUS, GHOST_RADIUS, Math.PI, 2 * Math.PI);
+  context.lineTo?.(x + GHOST_WIDTH, y + GHOST_BOTTOM_Y);
 
-  let currentX = x + width;
-  for (let i = 1; i <= bottomSegments; i++) {
-    const endX = x + width - i * segmentWidth;
-    const controlX = currentX - segmentWidth / 2;
-    const controlY = bottomY + (i % 2 === 1 ? 3 : -3);
-    context.quadraticCurveTo?.(controlX, controlY, endX, bottomY);
-    currentX = endX;
+  for (const point of GHOST_BOTTOM_QUADRATICS) {
+    context.quadraticCurveTo?.(
+      x + point.controlX,
+      y + point.controlY,
+      x + point.endX,
+      y + point.endY,
+    );
   }
 
-  context.lineTo?.(x, y + radius);
+  context.lineTo?.(x, y + GHOST_RADIUS);
   context.closePath?.();
   context.fill();
 }
@@ -583,7 +622,7 @@ export class Renderer {
       state.ghostStates.forEach((gs, ghostIndex) => {
         context.fillStyle = gs.vulnerable
           ? VULNERABLE_COLOR
-          : GHOST_COLORS[gs.index ?? ghostIndex] ?? GHOST_COLORS[0];
+          : ghostColor(gs.index ?? ghostIndex);
         const ghostX = gs.tile.col * TILE_SIZE;
         const ghostY = gs.tile.row * TILE_SIZE;
         drawGhostBody(context, ghostX, ghostY);
@@ -599,7 +638,7 @@ export class Renderer {
         const vulnerable = ghost.vulnerable === true;
         context.fillStyle = vulnerable
           ? VULNERABLE_COLOR
-          : GHOST_COLORS[paletteIndex] ?? GHOST_COLORS[0];
+          : ghostColor(paletteIndex);
         const ghostX = ghost.col * TILE_SIZE;
         const ghostY = ghost.row * TILE_SIZE;
         drawGhostBody(context, ghostX, ghostY);
@@ -614,13 +653,13 @@ export class Renderer {
     // Score text over the top row of the canvas — the maze geometry
     // is unchanged (GAMEPLAY-FE-002.3-S1)
     if (state.score !== undefined) {
-      context.fillStyle = "#ffffff";
+      context.fillStyle = TEXT_COLOR;
       context.fillText(`Score ${state.score}`, 8, 13);
     }
 
     // Remaining lives, top right (GAMEPLAY-FE-003.4-S2)
     if (state.lives !== undefined) {
-      context.fillStyle = "#ffffff";
+      context.fillStyle = TEXT_COLOR;
       context.fillText(`Lives ${state.lives}`, maze.width() * TILE_SIZE - 64, 13);
     }
 
@@ -628,7 +667,7 @@ export class Renderer {
     if (state.isPaused === true) {
       const cx = (maze.width() * TILE_SIZE) / 2;
       const cy = (maze.height() * TILE_SIZE) / 2;
-      context.fillStyle = "#ffffff";
+      context.fillStyle = TEXT_COLOR;
       context.fillText("Paused", cx - 24, cy);
     }
 
