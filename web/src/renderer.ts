@@ -234,12 +234,212 @@ function drawGhostBody(context: Context2DLike, x: number, y: number): void {
   context.fill();
 }
 
+
+/** Per-ghost renderer state snapshot for render-on-change (PERF-RENDER-S4). */
+interface GhostRenderSnapshot {
+  row: number;
+  col: number;
+  vulnerable: boolean;
+  direction: Intent | null;
+  index: number;
+}
+
+type GhostSourceKind = "ghostStates" | "ghosts" | "none";
+
+/** Which ghosts array the renderer will read, mirroring draw logic. */
+function ghostSourceKind(state: GameState): GhostSourceKind {
+  if (state.ghostStates !== undefined) return "ghostStates";
+  if (state.ghosts !== undefined) return "ghosts";
+  return "none";
+}
+
+function ghostCount(state: GameState, source: GhostSourceKind): number {
+  if (source === "ghostStates") return state.ghostStates?.length ?? 0;
+  if (source === "ghosts") return state.ghosts?.length ?? 0;
+  return 0;
+}
+
+function currentGhostAt(
+  state: GameState,
+  source: GhostSourceKind,
+  i: number,
+): GhostRenderSnapshot | null {
+  if (source === "ghostStates") {
+    const gs = state.ghostStates?.[i];
+    if (gs === undefined) return null;
+    return {
+      row: gs.tile.row,
+      col: gs.tile.col,
+      vulnerable: gs.vulnerable === true,
+      direction: gs.direction ?? null,
+      index: gs.index ?? i,
+    };
+  }
+  if (source === "ghosts") {
+    const ghost = state.ghosts?.[i];
+    if (ghost === undefined) return null;
+    return {
+      row: ghost.row,
+      col: ghost.col,
+      vulnerable: ghost.vulnerable === true,
+      direction: ghost.direction ?? null,
+      index: ghost.index ?? i,
+    };
+  }
+  return null;
+}
+
+/** Content snapshot of everything the renderer draws; no per-frame allocations on match. */
+interface RenderSnapshot {
+  maze: Maze;
+  mazeWidth: number;
+  mazeHeight: number;
+  mazePelletsRemaining: number;
+  mazePowerPelletsRemaining: number;
+  pacmanRow: number;
+  pacmanCol: number;
+  score: number | undefined;
+  lives: number | undefined;
+  pacmanDirection: Intent;
+  tickCounter: number;
+  isGameOver: boolean;
+  finalScore: number | undefined;
+  isPaused: boolean;
+  ghostSource: GhostSourceKind;
+  ghosts: GhostRenderSnapshot[];
+}
+
+function renderedPacmanDirection(state: GameState): Intent {
+  return state.pacmanDirection ?? "right";
+}
+
+function renderedTickCounter(state: GameState): number {
+  return state.tickCounter ?? 0;
+}
+
+function renderedIsGameOver(state: GameState): boolean {
+  return state.isGameOver ? true : false;
+}
+
+function renderedIsPaused(state: GameState): boolean {
+  return state.isPaused === true;
+}
+
+function snapshotMatches(state: GameState, last: RenderSnapshot | null): boolean {
+  if (last === null) return false;
+  if (last.maze !== state.maze) return false;
+  if (last.mazeWidth !== state.maze.width()) return false;
+  if (last.mazeHeight !== state.maze.height()) return false;
+  if (last.mazePelletsRemaining !== state.maze.pelletsRemaining()) return false;
+  if (last.mazePowerPelletsRemaining !== state.maze.powerPelletsRemaining()) return false;
+  if (last.pacmanRow !== state.pacman.row) return false;
+  if (last.pacmanCol !== state.pacman.col) return false;
+  if (last.score !== state.score) return false;
+  if (last.lives !== state.lives) return false;
+  if (last.pacmanDirection !== renderedPacmanDirection(state)) return false;
+  if (last.tickCounter !== renderedTickCounter(state)) return false;
+  if (last.isGameOver !== renderedIsGameOver(state)) return false;
+  if (last.finalScore !== state.finalScore) return false;
+  if (last.isPaused !== renderedIsPaused(state)) return false;
+
+  const source = ghostSourceKind(state);
+  if (last.ghostSource !== source) return false;
+  const count = ghostCount(state, source);
+  if (last.ghosts.length !== count) return false;
+  for (let i = 0; i < count; i++) {
+    const current = currentGhostAt(state, source, i);
+    const prev = last.ghosts[i];
+    if (current === null || prev === undefined) return false;
+    if (prev.row !== current.row) return false;
+    if (prev.col !== current.col) return false;
+    if (prev.vulnerable !== current.vulnerable) return false;
+    if (prev.direction !== current.direction) return false;
+    if (prev.index !== current.index) return false;
+  }
+  return true;
+}
+
+function storeSnapshot(state: GameState, last: RenderSnapshot | null): RenderSnapshot {
+  const source = ghostSourceKind(state);
+  const count = ghostCount(state, source);
+  const snapshot: RenderSnapshot = last ?? {
+    maze: state.maze,
+    mazeWidth: 0,
+    mazeHeight: 0,
+    mazePelletsRemaining: 0,
+    mazePowerPelletsRemaining: 0,
+    pacmanRow: 0,
+    pacmanCol: 0,
+    score: undefined,
+    lives: undefined,
+    pacmanDirection: "right",
+    tickCounter: 0,
+    isGameOver: false,
+    finalScore: undefined,
+    isPaused: false,
+    ghostSource: "none",
+    ghosts: [],
+  };
+  snapshot.maze = state.maze;
+  snapshot.mazeWidth = state.maze.width();
+  snapshot.mazeHeight = state.maze.height();
+  snapshot.mazePelletsRemaining = state.maze.pelletsRemaining();
+  snapshot.mazePowerPelletsRemaining = state.maze.powerPelletsRemaining();
+  snapshot.pacmanRow = state.pacman.row;
+  snapshot.pacmanCol = state.pacman.col;
+  snapshot.score = state.score;
+  snapshot.lives = state.lives;
+  snapshot.pacmanDirection = renderedPacmanDirection(state);
+  snapshot.tickCounter = renderedTickCounter(state);
+  snapshot.isGameOver = renderedIsGameOver(state);
+  snapshot.finalScore = state.finalScore;
+  snapshot.isPaused = renderedIsPaused(state);
+  snapshot.ghostSource = source;
+  snapshot.ghosts.length = count;
+  for (let i = 0; i < count; i++) {
+    const current = currentGhostAt(state, source, i);
+    const target = snapshot.ghosts[i] ?? { row: 0, col: 0, vulnerable: false, direction: null, index: i };
+    if (current !== null) {
+      target.row = current.row;
+      target.col = current.col;
+      target.vulnerable = current.vulnerable;
+      target.direction = current.direction;
+      target.index = current.index;
+    }
+    snapshot.ghosts[i] = target;
+  }
+  return snapshot;
+}
+
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
  * Pure drawing: no network calls, no game-state mutation.
  */
 export class Renderer {
-  drawFrame(state: GameState, context: Context2DLike): void {
+  /** Last rendered snapshot; reused in place (no per-frame allocation on match). */
+  #renderSnapshot: RenderSnapshot | null = null;
+  /** Context the last rendered frame was drawn to; re-render on a new target. */
+  #renderContext: Context2DLike | null = null;
+
+  /**
+   * Draw one frame. Skipped entirely when the visible state (tick counter,
+   * paused, game-over, pacman, pellets, ghosts, score/lives, maze...) and
+   * the target context are unchanged (PERF-RENDER-S4). Bound instance
+   * property so `renderer.drawFrame` can be passed around unbound.
+   */
+  readonly drawFrame = (state: GameState, context: Context2DLike): void => {
+    if (
+      this.#renderContext === context &&
+      snapshotMatches(state, this.#renderSnapshot)
+    ) {
+      return; // redundant frame: no canvas calls
+    }
+    this.#render(state, context);
+    this.#renderSnapshot = storeSnapshot(state, this.#renderSnapshot);
+    this.#renderContext = context;
+  };
+
+  #render(state: GameState, context: Context2DLike): void {
     const { maze, pacman } = state;
 
     context.fillStyle = VOID_COLOR;
