@@ -35,7 +35,9 @@ function makeCtx() {
     fillText: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
-    fill: vi.fn(),
+    fill: vi.fn().mockImplementation(() => {
+      calls.push({ style: currentStyle, type: "fill" });
+    }),
     calls,
   };
 }
@@ -44,7 +46,7 @@ function ghostFillStyles(ctx: ReturnType<typeof makeCtx>): unknown[] {
   return ctx.calls
     .filter(
       (c) =>
-        c.type === "fillRect" &&
+        c.type === "fill" &&
         (c.style === VULNERABLE_COLOR ||
           GHOST_COLORS.includes(c.style as string)),
     )
