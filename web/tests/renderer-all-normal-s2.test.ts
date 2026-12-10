@@ -25,7 +25,9 @@ function makeCtx() {
     fillText: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
-    fill: vi.fn(),
+    fill: vi.fn().mockImplementation(() => {
+      calls.push({ style: currentStyle, type: "fill" });
+    }),
     calls,
   };
 }
@@ -55,14 +57,14 @@ describe("GAMEPLAY-FE-007.4-S2: every non-vulnerable ghost uses its own index co
     // THEN — one own-colour fill per ghost tile
     for (let i = 0; i < ghostTiles.length; i++) {
       const matching = ctx.calls.filter(
-        (c) => c.type === "fillRect" && c.style === GHOST_COLORS[i],
+        (c) => (c.type === "fillRect" || c.type === "fill") && c.style === GHOST_COLORS[i],
       );
       expect(matching.length).toBeGreaterThanOrEqual(1); // nosec B101
     }
 
     // THEN — no vulnerable blue ghost fill at all
     const blueFills = ctx.calls.filter(
-      (c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR,
+      (c) => (c.type === "fillRect" || c.type === "fill") && c.style === VULNERABLE_COLOR,
     );
     expect(blueFills).toHaveLength(0); // nosec B101
   });
