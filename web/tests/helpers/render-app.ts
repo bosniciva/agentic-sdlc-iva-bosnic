@@ -5,6 +5,7 @@
  */
 import { installMiniDom } from "./minidom";
 import { APIClient, type FetchLike, type LeaderboardEntry } from "../../src/api-client";
+import type { PersonalBestStorage } from "../../src/personal-best";
 import type { GameOverPayload } from "../../src/submission-flow";
 import type { ReactElement } from "react";
 
@@ -14,6 +15,8 @@ export interface RenderAppOptions {
   initialGameOver?: GameOverPayload | null;
   /** Pre-built production APIClient (e.g. with a fake sign-in provider); overrides fetchImpl/signedIn. */
   apiClient?: APIClient;
+  /** Injectable personal-best storage (GAMEPLAY-STORY-012); defaults to window.localStorage. */
+  storage?: PersonalBestStorage;
 }
 
 export interface RenderedApp {
@@ -56,6 +59,7 @@ export async function renderApp(opts: RenderAppOptions): Promise<RenderedApp> {
       React.createElement(ReactApp, {
         apiClient,
         initialGameOver: opts.initialGameOver ?? null,
+        storage: opts.storage,
       } as Record<string, unknown>) as ReactElement,
     );
   });

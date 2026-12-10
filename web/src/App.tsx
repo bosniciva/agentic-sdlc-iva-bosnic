@@ -10,6 +10,7 @@ import { LeaderboardScreen } from "./leaderboard-view";
 import { SubmissionPanel } from "./submission-panel";
 import { createSubmissionHandoff, type GameOverPayload } from "./submission-flow";
 import { GOOGLE_CLIENT_ID_ENV, GoogleSignInProvider } from "./google-sign-in";
+import type { PersonalBestStorage } from "./personal-best";
 import { STARTING_LIVES } from "./constants";
 import type { GameState } from "./renderer";
 
@@ -29,6 +30,11 @@ export interface AppProps {
   apiClient?: APIClient;
   /** Initial game-over payload; defaults to null (no game-over panel). */
   initialGameOver?: GameOverPayload | null;
+  /**
+   * Injectable personal-best storage (GAMEPLAY-STORY-012 Decision 2);
+   * production passes `window.localStorage`. Tests inject a fake.
+   */
+  storage?: PersonalBestStorage;
 }
 
 export function App(props: AppProps = {}) {
