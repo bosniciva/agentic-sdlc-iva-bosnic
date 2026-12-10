@@ -28,7 +28,7 @@
 | GAMEPLAY-STORY-008 | Leaderboard view and game controls | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 | GAMEPLAY-STORY-009 | Dark arcade theme | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 | GAMEPLAY-STORY-010 | Pause and resume | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
-| GAMEPLAY-STORY-011 | Classic character look | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-011 | Classic character look | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 | GAMEPLAY-STORY-012 | Personal best | GAMEPLAY | Supporting | Approved | [gameplay.md](./gameplay.md) |
 
 ---
