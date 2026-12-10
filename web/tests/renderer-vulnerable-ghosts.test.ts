@@ -19,7 +19,7 @@ function makeCtx() {
     fillText: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
-    fill: vi.fn(),
+    fill: vi.fn().mockImplementation(() => { calls.push({ style: currentStyle, type: "fill" }); }),
     calls,
   };
 }
@@ -44,13 +44,13 @@ describe("GAMEPLAY-FE-004.4-S1: vulnerable and normal ghosts use different colou
       ctx,
     );
 
-    // THEN — a fillRect with VULNERABLE_COLOR was made for G1's tile
-    const vulnFills = ctx.calls.filter(c => c.type === "fillRect" && c.style === VULNERABLE_COLOR);
+    // THEN — a drawing call with VULNERABLE_COLOR was made for G1's tile
+    const vulnFills = ctx.calls.filter(c => (c.type === "fillRect" || c.type === "fill") && c.style === VULNERABLE_COLOR);
     expect(vulnFills.length).toBeGreaterThanOrEqual(1); // nosec B101
 
     // THEN — a fillRect with G2's per-index colour was made for G2's tile
     // (GAMEPLAY-STORY-011 supersedes GHOST_COLOR = "#ff2121")
-    const normalFills = ctx.calls.filter(c => c.type === "fillRect" && c.style === GHOST_COLORS[1]);
+    const normalFills = ctx.calls.filter(c => (c.type === "fillRect" || c.type === "fill") && c.style === GHOST_COLORS[1]);
     expect(normalFills.length).toBeGreaterThanOrEqual(1); // nosec B101
 
     // THEN — 0 network calls
