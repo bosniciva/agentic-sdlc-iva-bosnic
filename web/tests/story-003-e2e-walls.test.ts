@@ -22,12 +22,13 @@ describe("GAMEPLAY-STORY-003-S2: Ghosts move without crossing walls", () => {
     }
 
     // THEN
-    // the last frame was drawn with a square on each ghost's current tile
-    const drawn = context.fillRect.mock.calls.map(
+    // the last frame was drawn with a rounded-top body on each ghost's current tile
+    // (GAMEPLAY-FE-011.2 replaces the old fillRect square rendering)
+    const drawn = context.arc.mock.calls.map(
       ([x, y]: number[]) => `${x},${y}`,
     );
     for (const ghost of engine.ghostTiles()) {
-      expect(drawn).toContain(`${ghost.col * 16},${ghost.row * 16}`); // nosec
+      expect(drawn).toContain(`${ghost.col * 16 + 8},${ghost.row * 16 + 8}`); // nosec
     }
     expect(fetchRecorder).not.toHaveBeenCalled(); // nosec
   });
