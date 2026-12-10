@@ -2,6 +2,18 @@
 // Pellet point values (PELLET_POINTS etc.) arrive with GAMEPLAY-STORY-002;
 // here only the layout counts are pinned (GAP-001 covers point values).
 
+/**
+ * Normal per-ghost colours indexed by ghost index (GAMEPLAY-STORY-011
+ * Decision 1): red, pink, cyan, orange. Vulnerable ghosts use
+ * `VULNERABLE_COLOR` in the Renderer instead.
+ */
+export const GHOST_COLORS: readonly string[] = [
+  "#ff0000",
+  "#ffb8ff",
+  "#00ffff",
+  "#ffb852",
+];
+
 /** Standard pellets in the fixed maze layout. */
 export const PELLET_COUNT = 240;
 

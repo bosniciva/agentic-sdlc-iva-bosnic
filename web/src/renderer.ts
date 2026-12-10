@@ -1,4 +1,5 @@
 import type { Maze, Tile } from "./maze";
+import { GHOST_COLORS } from "./constants";
 
 /** Everything the Renderer needs to draw one frame. */
 export interface GameState {
@@ -47,12 +48,8 @@ const WALL_COLOR = "#1e2a78";
 const PACMAN_COLOR = "#ffd800";
 const VOID_COLOR = "#000000";
 const PELLET_COLOR = "#ffb8ae";
-/** One colour per ghost (normal), in start-tile order (GAMEPLAY-FE-003.4-S1). */
-const GHOST_COLORS = ["#ff0000", "#ffb8ff", "#00ffff", "#ffb852"];
 /** Colour for a vulnerable (fleeing) ghost (GAMEPLAY-FE-004.4-S1). */
 const VULNERABLE_COLOR = "#2121ff";
-/** Colour for a non-vulnerable ghost when ghostStates is used (GAMEPLAY-FE-004.4-S1). */
-const GHOST_COLOR = "#ff2121";
 
 /**
  * Draws the current game state to the HTML5 Canvas (GAMEPLAY-FE-001.4).
@@ -118,15 +115,17 @@ export class Renderer {
     // Ghosts — drawn from ghostStates (with vulnerability colour) when present,
     // otherwise from the legacy ghosts array (GAMEPLAY-FE-003.4-S1 / FE-004.4-S1).
     if (state.ghostStates !== undefined) {
-      for (const gs of state.ghostStates) {
-        context.fillStyle = gs.vulnerable ? VULNERABLE_COLOR : GHOST_COLOR;
+      state.ghostStates.forEach((gs, ghostIndex) => {
+        context.fillStyle = gs.vulnerable
+          ? VULNERABLE_COLOR
+          : GHOST_COLORS[ghostIndex] ?? GHOST_COLORS[0];
         context.fillRect(
           gs.tile.col * TILE_SIZE,
           gs.tile.row * TILE_SIZE,
           TILE_SIZE,
           TILE_SIZE,
         );
-      }
+      });
     } else {
       (state.ghosts ?? []).forEach((ghost, index) => {
         context.fillStyle = GHOST_COLORS[index % GHOST_COLORS.length];
