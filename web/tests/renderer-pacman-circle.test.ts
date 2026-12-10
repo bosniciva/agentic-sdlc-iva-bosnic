@@ -18,8 +18,8 @@ function fakeContext() {
   return context;
 }
 
-describe("GAMEPLAY-FE-001.4-S3: PacMan is drawn as a filled circle", () => {
-  test("given a recording fake context and pacman on a corridor tile when drawFrame is called then pacman is drawn as an arc circle in the PacMan colour and no fillRect uses that colour", () => {
+describe("GAMEPLAY-FE-001.4-S3: PacMan is drawn as a mouth-wedge", () => {
+  test("given a recording fake context and pacman on a corridor tile when drawFrame is called then pacman is drawn as a mouth-wedge arc in the PacMan colour with a dark eye and no fillRect uses that colour", () => {
     // GIVEN
     // a fake canvas context that records its calls; pacman on the start
     // tile of the fixed layout
@@ -55,8 +55,8 @@ describe("GAMEPLAY-FE-001.4-S3: PacMan is drawn as a filled circle", () => {
       centreX,
       centreY,
       7,
-      0,
-      2 * Math.PI,
+      Math.PI * 0.25,
+      Math.PI * 1.75,
     ); // nosec
     // the arc happens between beginPath and fill (canvas path discipline)
     const arcOrder = context.arc.mock.invocationCallOrder[0];
@@ -64,7 +64,7 @@ describe("GAMEPLAY-FE-001.4-S3: PacMan is drawn as a filled circle", () => {
     const fillOrder = context.fill.mock.invocationCallOrder[0];
     expect(beginOrder).toBeLessThan(arcOrder); // nosec
     expect(arcOrder).toBeLessThan(fillOrder); // nosec
-    // fill() uses the PacMan colour
+    // fill() uses the PacMan colour + dark eye
     expect(fillStyles).toContainEqual({ fillStyle: "#ffd800" }); // nosec
     // no fillRect() call uses the PacMan colour
     expect(
