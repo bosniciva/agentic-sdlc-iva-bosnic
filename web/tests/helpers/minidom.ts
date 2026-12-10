@@ -149,6 +149,13 @@ export class MiniText extends MiniNode {
   override set textContent(v: string) {
     this.text = v;
   }
+  /** React DOM mutates Text `nodeValue`; alias onto `text`. */
+  get nodeValue(): string {
+    return this.text;
+  }
+  set nodeValue(v: string | null) {
+    this.text = v ?? "";
+  }
 }
 
 export class MiniComment extends MiniNode {

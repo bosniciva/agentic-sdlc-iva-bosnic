@@ -153,9 +153,14 @@ export function App(props: AppProps = {}) {
     // strictly-higher, storage errors isolated); submit flow unaffected.
     const personalBestStorage = resolveStorage(props.storage);
     const onGameOver = (payload: GameOverPayload): void => {
+      // GAMEPLAY-STORY-012 + PERF-RENDER-S3: read personal best from
+      // storage ONCE at game over (fresh value wins), then keep it in
+      // state; `handleGameOver` only writes when finalScore is strictly
+      // higher. No per-render / per-frame reads.
+      const storedBest = loadBest(personalBestStorage);
       const nextBest = handleGameOver(
         personalBestStorage,
-        bestScoreRef.current,
+        storedBest,
         payload.score,
       );
       bestScoreRef.current = nextBest;
