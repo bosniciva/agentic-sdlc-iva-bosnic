@@ -17,10 +17,12 @@ import { GhostAI } from "../src/ghost-ai";
 import { Maze } from "../src/maze";
 import { Renderer } from "../src/renderer";
 import { Scoring } from "../src/scoring";
-import { STEP_INTERVAL_MS, VULNERABLE_SECONDS } from "../src/constants";
+import {
+  GHOST_COLORS,
+  STEP_INTERVAL_MS,
+} from "../src/constants";
 
 const VULNERABLE_COLOR = "#2121ff"; // blue
-const GHOST_COLOR = "#ff2121"; // red
 
 const LAYOUT = ["#Po...#.GGGG#"];
 
@@ -51,7 +53,11 @@ function makeCtx(): Ctx {
 /** Ghost body fill styles from the most recent recorded frame. */
 function lastGhostStyles(ctx: Ctx): unknown[] {
   const styles = ctx.calls
-    .filter((c) => c.style === VULNERABLE_COLOR || c.style === GHOST_COLOR)
+    .filter(
+      (c) =>
+        c.style === VULNERABLE_COLOR ||
+        GHOST_COLORS.includes(c.style as string),
+    )
     .map((c) => c.style);
   return styles.slice(-4); // four ghosts drawn last in a frame
 }
@@ -101,9 +107,10 @@ describe("GAMEPLAY-STORY-004-S2: vulnerability window ends after VULNERABLE_SECO
     engine.advance(100); // total 6.0 s after pellet tick
     const at6000 = lastGhostStyles(ctx);
 
-    // THEN — ghosts are red again (window over)
+    // THEN — ghosts are back in per-index colour (window over);
+    // GAMEPLAY-STORY-011 replaces "#ff2121" with GHOST_COLORS[ghost.index]
     expect(at6000).toHaveLength(ghostCount); // nosec B101
-    expect(at6000.every((s) => s === GHOST_COLOR)).toBe(true); // nosec B101
+    expect(at6000.every((s, i) => s === GHOST_COLORS[i])).toBe(true); // nosec B101
     for (let i = 0; i < ghostCount; i++) {
       expect(ghostAI.isVulnerableByIndex(i)).toBe(false); // nosec B101
     }
