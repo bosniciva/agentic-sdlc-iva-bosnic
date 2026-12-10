@@ -25,7 +25,9 @@ function makeCtx() {
     fillText: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
-    fill: vi.fn(),
+    fill: vi.fn().mockImplementation(() => {
+      calls.push({ style: currentStyle, type: "fill" });
+    }),
     calls,
   };
 }
@@ -59,24 +61,24 @@ describe("GAMEPLAY-FE-007.4-S3: blue during the window, per-index colours after"
 
     // THEN — tick 47 draws every ghost blue
     const blue47 = tick47.calls.filter(
-      (c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR,
+      (c) => (c.type === "fillRect" || c.type === "fill") && c.style === VULNERABLE_COLOR,
     );
     expect(blue47).toHaveLength(ghostTiles.length); // nosec B101
     expect(
       tick47.calls.filter(
-        (c) => c.type === "fillRect" && GHOST_COLORS.includes(c.style as string),
+        (c) => (c.type === "fillRect" || c.type === "fill") && GHOST_COLORS.includes(c.style as string),
       ),
     ).toHaveLength(0); // nosec B101
 
     // THEN — tick 48 draws every ghost in its own per-index colour
     for (let i = 0; i < ghostTiles.length; i++) {
       const matching = tick48.calls.filter(
-        (c) => c.type === "fillRect" && c.style === GHOST_COLORS[i],
+        (c) => (c.type === "fillRect" || c.type === "fill") && c.style === GHOST_COLORS[i],
       );
       expect(matching.length).toBeGreaterThanOrEqual(1); // nosec B101
     }
     expect(
-      tick48.calls.filter((c) => c.type === "fillRect" && c.style === VULNERABLE_COLOR),
+      tick48.calls.filter((c) => (c.type === "fillRect" || c.type === "fill") && c.style === VULNERABLE_COLOR),
     ).toHaveLength(0); // nosec B101
   });
 });
