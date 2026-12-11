@@ -430,7 +430,7 @@ SO THAT the player sees the maze and PacMan position and the 60 FPS / 16.7 ms fr
 * `Renderer.drawFrame()` is called once
 
 **THEN**
-* PacMan is drawn with `beginPath()`, one `arc()` centred on the middle of his tile with a radius smaller than half a tile, and `fill()` using the PacMan colour
+* PacMan is drawn with `beginPath()`, one `arc()` centred on the middle of his tile with a radius smaller than half a tile, and `fill()` using the PacMan colour *(amended by GAMEPLAY-STORY-011: the arc has a mouth wedge — a non-zero angular gap facing `pacmanDirection` — and a dark eye is drawn above the wedge; supersedes the plain-circle description)*
 * No `fillRect()` call uses the PacMan colour
 
 ---
@@ -1364,7 +1364,7 @@ SO THAT the two collision outcomes are correct and testable, per Decisions rule 
 - `11-risks-and-technical-debts.md` R6
 
 AS A player
-I WANT the Renderer to draw vulnerable ghosts in a distinct fill colour (palette value `VULNERABLE_COLOR = "#2121ff"`) and normal ghosts in `GHOST_COLOR = "#ff2121"`
+I WANT the Renderer to draw vulnerable ghosts in a distinct fill colour (palette value `VULNERABLE_COLOR = "#2121ff"`) and normal ghosts in `GHOST_COLOR = "#ff2121"` *(amended by GAMEPLAY-STORY-011: each ghost's normal colour is `GHOST_COLORS[ghost.index]`, not a single constant)*
 SO THAT I can see at a glance which ghosts I can eat, without network calls
 
 #### SCENARIO 1: Vulnerable and normal ghosts use different colours (Q1)
@@ -1380,7 +1380,7 @@ SO THAT I can see at a glance which ghosts I can eat, without network calls
 
 **THEN**
 * At least one drawing call for G1 uses fill colour `#2121ff`
-* At least one drawing call for G2 uses fill colour `#ff2121`
+* At least one drawing call for G2 uses fill colour `#ff2121` *(amended by GAMEPLAY-STORY-011: replace `#ff2121` with the index colour for G2 — `GHOST_COLORS[ghost.index]`)*
 * 0 network calls are made
 
 ---
@@ -1968,7 +1968,7 @@ The architecture states there are four ghosts and that Ghost AI "determines ghos
 
 6. **Frightened movement.** When a ghost is vulnerable, at a junction (a tile with two or more walkable neighbours excluding the previous tile) the ghost picks a walkable direction uniformly at random, excluding reverse, using an injectable seeded RNG (`GhostAI` accepts an `rng: () => number` parameter, defaulting to `Math.random`). Vulnerable ghosts advance one step every 2 frames (half speed); on odd frames they stay on their current tile.
 
-7. **Vulnerability end.** At tick `powerPelletTick + 48` (the first tick after the 48-tick window closes, `VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`) every ghost that has not been eaten transitions from `vulnerable = true` to `vulnerable = false` in the same Game Engine tick, and the Renderer draws them in `GHOST_COLOR = "#ff2121"` from that tick onward. This transition is enforced through GameEngine → GameState → Renderer, not only inside GhostAI.
+7. **Vulnerability end.** At tick `powerPelletTick + 48` (the first tick after the 48-tick window closes, `VULNERABLE_TICKS = VULNERABLE_SECONDS × TICKS_PER_SECOND = 6 × 8`) every ghost that has not been eaten transitions from `vulnerable = true` to `vulnerable = false` in the same Game Engine tick, and the Renderer draws them in `GHOST_COLORS[ghost.index]` from that tick onward *(amended by GAMEPLAY-STORY-011: replaces `GHOST_COLOR = "#ff2121"`)*. This transition is enforced through GameEngine → GameState → Renderer, not only inside GhostAI.
 
 8. **Same-tile collision tie-break.** If two ghosts would arrive at the same tile in the same frame, the lower-index ghost takes the computed step and the higher-index ghost stays on its previous tile (it retries its BFS next frame). This prevents any two ghosts from ever occupying the same tile at the end of a frame.
 
@@ -2033,7 +2033,7 @@ SO THAT the ghosts look and behave distinctly, never get stuck on walls, and the
 
 **THEN**
 * All four ghosts have `vulnerable = false` in the game state at the end of tick 48
-* The Renderer draws every ghost with fill colour `#ff2121` in that tick
+* The Renderer draws every ghost with its own index colour (`GHOST_COLORS[ghost.index]`) in that tick *(amended by GAMEPLAY-STORY-011: replaces `#ff2121`)*
 * No ghost is drawn with `#2121ff` across 10 further ticks
 
 ### SCENARIO 3: Ghost never gets stuck — BFS guarantees progress when a path exists
@@ -2423,7 +2423,7 @@ SO THAT the 48-tick window ends reliably across the full component chain and no 
 * `Renderer.drawFrame(gameState, context)` is called once
 
 **THEN**
-* Every ghost drawing call uses `fillStyle = "#ff2121"`
+* Every ghost drawing call uses `fillStyle = GHOST_COLORS[ghost.index]` *(amended by GAMEPLAY-STORY-011: replaces `"#ff2121"`)*
 * No ghost drawing call uses `fillStyle = "#2121ff"`
 
 #### SCENARIO 3: Renderer uses `#2121ff` during the window, then `#ff2121` after (Q2)
@@ -2439,7 +2439,7 @@ SO THAT the 48-tick window ends reliably across the full component chain and no 
 
 **THEN**
 * In the tick-47 draw: every ghost drawing call uses `fillStyle = "#2121ff"`
-* In the tick-48 draw: every ghost drawing call uses `fillStyle = "#ff2121"`
+* In the tick-48 draw: every ghost drawing call uses `fillStyle = GHOST_COLORS[ghost.index]` *(amended by GAMEPLAY-STORY-011: replaces `"#ff2121"`)*
 
 ---
 
@@ -2861,7 +2861,7 @@ GAMEPLAY-STORY-008   (end-to-end: one leaderboard section in browser,
    - `player-name` — the signed-in player name span (defined in GAMEPLAY-STORY-008)
    These names may not be changed in this story; if they conflict with existing code, that must be noted as an Open Question before implementation.
 
-7. **Canvas colours.** The Canvas drawing colours (PacMan yellow, ghost colours, maze wall colour, pellet colour) are already defined as constants in the Game Engine / Renderer TypeScript (`PACMAN_COLOR`, `GHOST_COLOR`, `VULNERABLE_COLOR`). They are not changed by this story.
+7. **Canvas colours.** The Canvas drawing colours (PacMan yellow, ghost colours, maze wall colour, pellet colour) are already defined as constants in the Game Engine / Renderer TypeScript (`PACMAN_COLOR`, `GHOST_COLORS`, `VULNERABLE_COLOR`). They are not changed by this story *(amended by GAMEPLAY-STORY-011: `GHOST_COLOR` is replaced by a per-index array `GHOST_COLORS`).*
 
 8. **Contrast.** The declared palette must satisfy WCAG AA large-text contrast between `--color-accent` (`#ffcc00`) on `--color-bg` (`#000000`), which yields a contrast ratio > 7:1. This is stated as a constant; no browser is required to verify it.
 
@@ -3095,4 +3095,987 @@ GAMEPLAY-FE-009.2    (class names on all components; arcade.css imported;
 GAMEPLAY-STORY-009   (end-to-end: stylesheet raw text declares all variables;
                       components use class names; no inline colours;
                       no horizontal scroll at 800 px)
+```
+
+---
+
+# GAMEPLAY-STORY-010: Pause and resume
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine ("Advances game state each frame and coordinates the other game components"), Input Handler ("Converts keyboard input into movement intents"), Renderer ("Draws the current game state to the HTML5 Canvas")
+- `06-runtime-view.md` §"Play a game and submit the score" ("The player's keys become movement intents for the Game Engine. On each frame the engine reads the Maze, updates Ghost AI and Scoring, and draws through the Renderer, all without a network call.")
+- `08-cross-cutting-concepts.md` §"Input and Score Validation" ("The Input Handler converts only supported keys into movement intents and ignores all other input"); §"Logging" ("During play the Game Client writes only errors to the browser console")
+- `09-architecture-decisions.md` ADR-002 ("Run the game loop, state updates, collision detection, and Canvas rendering in the Game Client inside the browser")
+- `10-quality-requirements.md` Q1 ("0 network requests during play"), Q2
+
+---
+
+## Decisions
+
+1. **Pause flag in GameState.** The Game Engine exposes `pause()` and `resume()` methods and holds an `isPaused: boolean` flag in `GameState`. When `isPaused` is `true`, `advance(deltaMs)` accumulates no elapsed time, fires no ticks, and returns immediately. The tick counter, vulnerability countdown, and ghost release timers are therefore unchanged — time resumes exactly where it stopped.
+
+2. **No time debt.** Real-time milliseconds that pass while paused are discarded. `advance(deltaMs)` while paused neither increments any internal accumulator nor queues ticks for later. After `resume()`, the next `advance(deltaMs)` starts fresh from zero accumulated time.
+
+3. **Input during pause.** Arrow-key movement intents are ignored by the Game Engine when `isPaused` is `true`. The Input Handler may still record the key; the Game Engine rejects it on the next tick attempt.
+
+4. **Pause not available at game over.** `pause()` and `resume()` have no effect when `isGameOver` is `true`. The P key and the Pause/Resume button are both ignored in that state.
+
+5. **UI controls.** The Renderer (or the React component wrapping it) shows a "Paused" text overlay on the canvas when `isPaused` is `true`. A `<button class="pause-btn">` toggles pause/resume; it is hidden (or absent from the DOM) when `isGameOver` is `true`. The P key dispatches the same toggle.
+
+6. **Network calls.** Pause/resume makes 0 network calls. This is consistent with Q1 ("0 network requests during play").
+
+7. **Testing.** All scenarios are tested with `advance(deltaMs)` and a fake canvas context in Vitest (Q2). No browser or real timer is required.
+
+---
+
+## Original Story
+
+AS A player
+I WANT to pause and resume a game in progress by pressing P or clicking a Pause/Resume button
+SO THAT I can step away mid-game without losing my position, with PacMan, ghosts, timers, and the vulnerability window all frozen while paused
+
+### SCENARIO 1: Pause freezes movement and timers; resume continues exactly where stopped
+
+**Scenario ID**: GAMEPLAY-STORY-010-S1
+
+**GIVEN**
+* A game is in progress with score 200, lives 2, tick counter at 10, and all four ghosts moving
+* The player presses P (or clicks the Pause button)
+
+**WHEN**
+* 2 seconds of real time pass (simulated by `advance(2000)` in Vitest)
+* The player presses P again (or clicks Resume)
+* One more `advance(125)` is called
+
+**THEN**
+* PacMan's position is unchanged from before the pause
+* The tick counter is 11 (one tick after resume, not 10 + 16 ticks for the 2 seconds)
+* Ghost positions are unchanged from before the pause
+* 0 network calls are made throughout
+
+### SCENARIO 2: Pause is not available at game over
+
+**Scenario ID**: GAMEPLAY-STORY-010-S2
+
+**GIVEN**
+* The game is in the game-over state (`isGameOver = true`)
+
+**WHEN**
+* The player presses P or clicks the Pause button
+
+**THEN**
+* `isPaused` remains `false`
+* The game-over panel is still rendered
+* No `<button class="pause-btn">` is present in the DOM
+
+### SCENARIO 3: Paused time does not accumulate — power-pellet e2e
+
+**Scenario ID**: GAMEPLAY-STORY-010-S3
+
+**GIVEN**
+* A power pellet was collected on tick 0; all four ghosts are vulnerable (48-tick window)
+* The game is paused at tick 10 (`isPaused = true`), so 38 vulnerability ticks remain
+
+**WHEN**
+* `advance(10000)` is called (would be 80 ticks if running — far past the 48-tick window)
+* The game is resumed
+
+**THEN**
+* `isPaused` becomes `false`
+* All four ghosts still have `vulnerable = true`
+* The vulnerability countdown still shows 38 ticks remaining
+* The first `advance(125)` after resume fires exactly one tick (tick 11), and ghosts remain vulnerable
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story adds and modifies source files only. No new container, build step, volume, event topic, or monitoring configuration is introduced. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — pause/resume is entirely within the Game Client; no server-side component is involved (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-010.1: Game Engine — `pause()` / `resume()` methods; `advance(deltaMs)` fires no ticks while paused
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q1, Q2
+- Decision rules 1, 2, 3, 4, 7
+
+AS A developer
+I WANT `GameEngine.pause()` to set `isPaused = true` and `GameEngine.resume()` to set `isPaused = false`, with `advance(deltaMs)` accumulating no time and firing no ticks while paused, and both methods having no effect when `isGameOver` is `true`
+SO THAT the game loop can be frozen and resumed without any time debt, verifiable with `advance(deltaMs)` calls in Vitest
+
+#### SCENARIO 1: `advance(deltaMs)` while paused fires 0 ticks (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.1-S1
+
+**GIVEN**
+* A `GameEngine` in progress, tick counter at 5, power pellet collected at tick 0 (38 vulnerability ticks remain), `isPaused = false`
+* `engine.pause()` is called — `isPaused` is now `true`
+
+**WHEN**
+* `engine.advance(5000)` is called (would be 40 ticks if running)
+
+**THEN**
+* The tick counter is still 5
+* All four ghosts still have `vulnerable = true`
+* Ghost positions are unchanged
+* `Renderer.drawFrame()` has not been called during those 5000 ms
+
+#### SCENARIO 2: Arrow-key intent is ignored while paused (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.1-S2
+
+**GIVEN**
+* A `GameEngine` in progress with PacMan at tile `(5, 5)`, facing right
+* `engine.pause()` is called
+
+**WHEN**
+* An ArrowUp intent is submitted to the Input Handler
+* `engine.advance(125)` is called
+
+**THEN**
+* PacMan's position remains `(5, 5)`
+* PacMan's direction remains "right"
+* The tick counter is unchanged
+
+#### SCENARIO 3: Resume continues exactly where paused; no time debt (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.1-S3
+
+**GIVEN**
+* A `GameEngine` in progress, tick counter at 10, vulnerability ticks remaining = 20, `isPaused = false`
+* `engine.pause()` is called; `engine.advance(2000)` is called (discarded)
+* `engine.resume()` is called — `isPaused` is now `false`
+
+**WHEN**
+* `engine.advance(125)` is called
+
+**THEN**
+* The tick counter is 11 (exactly one tick after resume)
+* Vulnerability ticks remaining = 19
+* `Renderer.drawFrame()` has been called exactly once since resume
+
+#### SCENARIO 4: `pause()` and `resume()` have no effect at game over (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.1-S4
+
+**GIVEN**
+* A `GameEngine` in the game-over state (`isGameOver = true`, `isPaused = false`)
+
+**WHEN**
+* `engine.pause()` is called, then `engine.advance(500)` is called
+
+**THEN**
+* `isPaused` remains `false`
+* The tick counter is unchanged
+* `Renderer.drawFrame()` is not called
+
+---
+
+### GAMEPLAY-FE-010.2: Input Handler and UI — P key and Pause/Resume button dispatch; button hidden at game over
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Input Handler, Renderer, Game Client
+- `08-cross-cutting-concepts.md` §"Input and Score Validation"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 3, 4, 5
+
+AS A player
+I WANT pressing P to toggle pause/resume and a `<button class="pause-btn">` to do the same, with both unavailable when `isGameOver` is `true`
+SO THAT I can pause and resume from the keyboard or the mouse without additional menus
+
+#### SCENARIO 1: P key calls `engine.pause()` when in progress (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.2-S1
+
+**GIVEN**
+* A `GameEngine` spy with `isPaused = false` and `isGameOver = false` (Vitest, `renderToStaticMarkup` environment)
+* The Input Handler is listening for keyboard events
+
+**WHEN**
+* A "keydown" event for key "p" (or "P") is dispatched
+
+**THEN**
+* `engine.pause()` has been called exactly once
+* `engine.resume()` has not been called
+
+#### SCENARIO 2: P key calls `engine.resume()` when already paused (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.2-S2
+
+**GIVEN**
+* A `GameEngine` spy with `isPaused = true` and `isGameOver = false`
+* The Input Handler is listening for keyboard events
+
+**WHEN**
+* A "keydown" event for key "p" (or "P") is dispatched
+
+**THEN**
+* `engine.resume()` has been called exactly once
+* `engine.pause()` has not been called
+
+#### SCENARIO 3: Pause/Resume button is absent when `isGameOver = true` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.2-S3
+
+**GIVEN**
+* The component renders with `isGameOver = true` (Vitest, `renderToStaticMarkup`)
+
+**WHEN**
+* The HTML output is inspected
+
+**THEN**
+* No `<button class="pause-btn">` appears in the output
+
+#### SCENARIO 4: P key has no effect when `isGameOver = true` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.2-S4
+
+**GIVEN**
+* A `GameEngine` spy with `isGameOver = true`
+* The Input Handler is listening for keyboard events
+
+**WHEN**
+* A "keydown" event for key "p" is dispatched
+
+**THEN**
+* Neither `engine.pause()` nor `engine.resume()` has been called
+
+---
+
+### GAMEPLAY-FE-010.3: Renderer — "Paused" overlay when `isPaused = true`
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 5, 7
+
+AS A player
+I WANT the Renderer to draw a "Paused" text overlay on the canvas whenever `GameState.isPaused` is `true`
+SO THAT I can see at a glance that the game is frozen
+
+#### SCENARIO 1: "Paused" text drawn when `isPaused = true` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.3-S1
+
+**GIVEN**
+* A fake Canvas 2D context that records `fillText` calls (Vitest, no browser)
+* A `GameState` with `isPaused = true`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one `fillText` call contains the string "Paused"
+
+#### SCENARIO 2: No "Paused" text when `isPaused = false` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-010.3-S2
+
+**GIVEN**
+* A fake Canvas 2D context that records `fillText` calls (Vitest, no browser)
+* A `GameState` with `isPaused = false`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* No `fillText` call contains the string "Paused"
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-010.1    (Game Engine pause/resume — isPaused flag, no time debt,
+                      advance fires no ticks while paused)
+       ↓
+GAMEPLAY-FE-010.2    (Input Handler + UI — P key and pause-btn dispatch;
+                      button hidden at game over)
+       ↓
+GAMEPLAY-FE-010.3    (Renderer — "Paused" overlay)
+       ↓
+GAMEPLAY-STORY-010   (end-to-end: pause freezes tick counter and vulnerability
+                      window; paused time discarded; resume continues exactly
+                      where stopped; 0 network calls)
+```
+
+---
+
+# GAMEPLAY-STORY-011: Classic character look
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer ("Draws the current game state to the HTML5 Canvas"), Game Engine ("Advances game state each frame"), Ghost AI ("Determines ghost movement and behaviour"), Input Handler ("Converts keyboard input into movement intents")
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Testing Approach" ("The Renderer and Input Handler get only thin integration checks")
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002 ("Game logic must be written in TypeScript and kept separate from rendering")
+- `10-quality-requirements.md` Q1, Q2
+
+---
+
+## Decisions
+
+1. **Ghost colour constants.** A single exported constant `GHOST_COLORS: readonly string[]` in `src/constants.ts` (or the equivalent constants file) holds the four normal colours indexed by ghost index: `["#ff0000", "#ffb8ff", "#00ffff", "#ffb852"]`. No ghost colour value is hardcoded anywhere else in the codebase. `VULNERABLE_COLOR` remains `"#2121ff"`. This supersedes the single `GHOST_COLOR = "#ff2121"` constant from GAMEPLAY-STORY-007 Decisions rule 7 and GAMEPLAY-FE-004.4.
+
+2. **Vulnerable appearance.** Vulnerable ghosts are drawn with fill `VULNERABLE_COLOR = "#2121ff"`, white eyes (two white ellipses, no pupils), and a white zigzag mouth path. This overrides the normal eyes and mouth.
+
+3. **Ghost shape.** The ghost body is drawn with a path: a semicircle (`arc()`) for the rounded top half, then a wavy bottom edge using a series of alternating convex/concave curves (e.g. two or three `quadraticCurveTo` or `bezierCurveTo` calls) ending back at the left side of the body. No `fillRect` is used for the ghost body.
+
+4. **Ghost eyes.** Each non-vulnerable ghost has two white ellipses (`ellipse()`) with a dark-blue (`#0000bb`) circular pupil inside each. The pupils are offset in the direction of `GhostState.direction`: right → pupils shift right, left → shift left, up → shift up, down → shift down. When `direction` is `null` (ghost has not yet moved), pupils are centred in the ellipses.
+
+5. **PacMan mouth.** PacMan is drawn with a filled arc whose `startAngle` and `endAngle` leave a wedge-shaped gap (the mouth). The gap faces `GameState.pacmanDirection`: right → gap opens right (angles `0.25π` to `1.75π`), left → gap opens left, up → gap opens up, down → gap opens down. On even `tickCounter` values the gap is `0.25π` radians wide (open); on odd values the gap is `0.05π` radians wide (almost closed). PacMan's colour remains `PACMAN_COLOR`.
+
+6. **PacMan eye.** A small dark filled circle (`arc()` + `fill()`) is drawn above the mouth wedge, offset toward the top of PacMan's tile, using fill colour `#333333`.
+
+7. **GameState fields.** `GameState` carries `pacmanDirection: "up" | "down" | "left" | "right" | null` (the last accepted movement intent, `null` before first move) and `tickCounter: number`. Each `GhostState` in `GameState.ghosts` carries `direction: "up" | "down" | "left" | "right" | null` (the last tile direction the ghost moved, `null` before first release). The Game Engine fills `pacmanDirection` from the Input Handler's last accepted intent; Ghost AI fills each ghost's `direction` after each move step.
+
+8. **Out of scope.** Smooth movement between tiles (sub-tile interpolation), flashing at the end of the blue vulnerability window, and the eyes-only eaten-ghost appearance are not part of this story.
+
+9. **Superseded scenarios.** This story amends the THEN clauses of GAMEPLAY-FE-004.4-S1, GAMEPLAY-FE-007.4-S2, GAMEPLAY-FE-007.4-S3, GAMEPLAY-STORY-007-S2, and GAMEPLAY-FE-001.4-S3. Those amendments are applied in the same commit (see the inline notes in those scenarios).
+
+---
+
+## Original Story
+
+AS A player
+I WANT PacMan drawn as a yellow mouth-wedge facing his direction with an eye, and each ghost drawn with its own colour, a rounded body, direction-aware eyes, and a vulnerable appearance when frightened
+SO THAT the characters are visually distinct and recognisable without opening a browser
+
+### SCENARIO 1: Each ghost drawn in its own colour; vulnerable in `#2121ff`; returns to own colour after window
+
+**Scenario ID**: GAMEPLAY-STORY-011-S1
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* A `GameState` with ghost 0 (`vulnerable = false`), ghost 2 (`vulnerable = true`), all four ghosts present
+* After 48 ticks, all ghosts transition to `vulnerable = false`
+
+**WHEN**
+* `Renderer.drawFrame()` is called before tick 48, then again after
+
+**THEN**
+* Before tick 48: ghost 0 drawing calls use `fillStyle = "#ff0000"`; ghost 2 drawing calls use `fillStyle = "#2121ff"`
+* After tick 48: ghost 2 drawing calls use `fillStyle = GHOST_COLORS[2]` (`"#00ffff"`)
+* No ghost drawing call ever uses `"#ff2121"`
+
+### SCENARIO 2: PacMan drawn as mouth-wedge facing direction; mouth opens/closes on tick parity; eye present
+
+**Scenario ID**: GAMEPLAY-STORY-011-S2
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* `GameState.pacmanDirection = "right"`, `tickCounter = 4` (even)
+
+**WHEN**
+* `Renderer.drawFrame()` is called once
+
+**THEN**
+* At least one `arc()` call for PacMan has a non-zero angular gap (mouth open, `0.25π` radians)
+* The arc angles face right (startAngle ≈ `0.25π`, endAngle ≈ `1.75π`)
+* At least one additional `arc()` + `fill()` call uses fill colour `"#333333"` (the eye)
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story adds and modifies source files only. No new container, build step, volume, event topic, or monitoring configuration is introduced. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — character rendering is entirely within the Game Client; no server-side component is involved (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-011.1: Ghost palette — per-index normal colours; vulnerable colour unchanged; return to own colour after window
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-002; ADR-001 §"Game loop and rendering"
+- `10-quality-requirements.md` Q1, Q2
+- Decision rules 1, 2, 9
+
+AS A developer
+I WANT `GHOST_COLORS` exported from `src/constants.ts` as `["#ff0000", "#ffb8ff", "#00ffff", "#ffb852"]` and the Renderer to use `GHOST_COLORS[ghost.index]` for non-vulnerable ghosts and `VULNERABLE_COLOR` for vulnerable ones
+SO THAT each ghost has its own colour and the colour scheme is controlled in one place
+
+#### SCENARIO 1: Each ghost drawn with its own index colour (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.1-S1
+
+**GIVEN**
+* A fake canvas context recording `fillStyle` values (Vitest, no browser)
+* A `GameState` with four ghosts, all `vulnerable = false`, indices 0–3
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* Ghost 0 body drawing uses `fillStyle = "#ff0000"`
+* Ghost 1 body drawing uses `fillStyle = "#ffb8ff"`
+* Ghost 2 body drawing uses `fillStyle = "#00ffff"`
+* Ghost 3 body drawing uses `fillStyle = "#ffb852"`
+* No body drawing call uses `"#ff2121"`
+
+#### SCENARIO 2: Vulnerable ghost drawn with `#2121ff` regardless of index (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.1-S2
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* A `GameState` where all four ghosts have `vulnerable = true`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* Every ghost body drawing call uses `fillStyle = "#2121ff"`
+* No ghost body drawing call uses any value from `GHOST_COLORS`
+
+#### SCENARIO 3: Ghost returns to its own index colour after the vulnerability window ends (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.1-S3
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* Tick 47: all four ghosts have `vulnerable = true`
+* Tick 48: all four ghosts have `vulnerable = false` (Game Engine has flipped the flag)
+
+**WHEN**
+* `Renderer.drawFrame()` is called with the tick-48 `GameState`
+
+**THEN**
+* Ghost 0 body drawing uses `fillStyle = "#ff0000"`
+* Ghost 1 body drawing uses `fillStyle = "#ffb8ff"`
+* Ghost 2 body drawing uses `fillStyle = "#00ffff"`
+* Ghost 3 body drawing uses `fillStyle = "#ffb852"`
+
+---
+
+### GAMEPLAY-FE-011.2: Ghost shape — rounded top and wavy bottom edge
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 3, 8
+
+AS A developer
+I WANT the Renderer to draw each ghost body with an `arc()` for the rounded top and a wavy-bottom path using curve commands, without any `fillRect` for the ghost body
+SO THAT ghosts have a recognisable classic shape verifiable from a recording canvas context in Vitest
+
+#### SCENARIO 1: Ghost body uses `arc()` and curve commands; no `fillRect` for ghost body (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.2-S1
+
+**GIVEN**
+* A fake canvas context that records every drawing call (Vitest, no browser)
+* A `GameState` with one ghost, `vulnerable = false`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one `arc()` call is recorded for the ghost's top (semicircle centred on the ghost's tile top half)
+* At least two `quadraticCurveTo()` or `bezierCurveTo()` calls are recorded for the wavy bottom
+* No `fillRect()` call uses the ghost body colour (`GHOST_COLORS[ghost.index]` or `VULNERABLE_COLOR`)
+
+#### SCENARIO 2: Fill colour call precedes body path for each ghost (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.2-S2
+
+**GIVEN**
+* A fake canvas context recording call order (Vitest, no browser)
+* A `GameState` with ghost 1 (`vulnerable = false`)
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* A `fillStyle` assignment to `"#ffb8ff"` appears before the first `arc()` call associated with ghost 1's body
+* `beginPath()` is called before the arc
+
+---
+
+### GAMEPLAY-FE-011.3: Ghost eyes — white ellipses with direction-aware dark-blue pupils
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 4, 7, 8
+
+AS A developer
+I WANT the Renderer to draw two white `ellipse()` shapes and two dark-blue (`#0000bb`) pupils per non-vulnerable ghost, with pupils offset in `GhostState.direction` and centred when `direction` is `null`
+SO THAT ghost eyes give a directional cue verifiable from a recording canvas context in Vitest
+
+#### SCENARIO 1: Two white ellipses and two dark-blue pupils drawn per non-vulnerable ghost (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.3-S1
+
+**GIVEN**
+* A fake canvas context recording `ellipse()` calls and `fillStyle` values (Vitest, no browser)
+* A `GameState` with one ghost, `vulnerable = false`, `direction = "right"`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* Exactly 2 `ellipse()` calls with `fillStyle = "#ffffff"` (white sclera) are recorded for the ghost
+* Exactly 2 `arc()` or `ellipse()` calls with `fillStyle = "#0000bb"` (dark-blue pupils) are recorded for the ghost
+
+#### SCENARIO 2: Pupils offset toward `direction`; centred when `direction` is `null` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.3-S2
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* Two `GameState` snapshots: one with `ghost.direction = "right"`, one with `ghost.direction = null`
+
+**WHEN**
+* `Renderer.drawFrame()` is called with each snapshot
+
+**THEN**
+* In the "right" snapshot: the x-coordinate of each pupil centre is greater than the x-coordinate of the corresponding sclera centre (pupils shifted right)
+* In the `null` snapshot: each pupil centre x-coordinate equals the corresponding sclera centre x-coordinate (pupils centred horizontally)
+
+---
+
+### GAMEPLAY-FE-011.4: PacMan — mouth wedge facing direction; tick-parity open/close; dark eye
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer
+- `09-architecture-decisions.md` ADR-001 §"Game loop and rendering"; ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 5, 6, 7
+
+AS A developer
+I WANT the Renderer to draw PacMan as a yellow arc with a mouth-wedge gap that faces `GameState.pacmanDirection`, is wider on even `tickCounter` values and narrower on odd ones, plus a small dark eye
+SO THAT PacMan's direction and animation are verifiable from a recording canvas context in Vitest without a browser
+
+#### SCENARIO 1: PacMan arc has a mouth wedge facing `pacmanDirection` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.4-S1
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* `GameState.pacmanDirection = "right"`, `tickCounter = 2` (even — mouth open)
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* An `arc()` call uses `fillStyle = PACMAN_COLOR` with `startAngle ≈ 0.25π` (±0.05π) and `endAngle ≈ 1.75π` (±0.05π)
+* The angular gap (`endAngle − startAngle` modulo `2π`) is approximately `0.5π` (±0.1π) — mouth open
+
+#### SCENARIO 2: Mouth is narrower on odd tick (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.4-S2
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* `GameState.pacmanDirection = "right"`, `tickCounter = 3` (odd — mouth almost closed)
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* The angular gap of the PacMan `arc()` call is less than `0.15π` radians (mouth nearly closed)
+* The gap is still non-zero (PacMan is not a full circle)
+
+#### SCENARIO 3: Dark eye drawn above the mouth wedge (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.4-S3
+
+**GIVEN**
+* A fake canvas context (Vitest, no browser)
+* `GameState.pacmanDirection = "right"`, `tickCounter = 2`
+
+**WHEN**
+* `Renderer.drawFrame(gameState, context)` is called once
+
+**THEN**
+* At least one `arc()` + `fill()` call uses `fillStyle = "#333333"`
+* The y-coordinate of that arc's centre is less than the y-coordinate of PacMan's tile centre (eye is above centre)
+
+---
+
+### GAMEPLAY-FE-011.5: GameState carries `pacmanDirection` and `tickCounter`; each `GhostState` carries `direction`
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Engine, Ghost AI, Input Handler
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rule 7
+
+AS A developer
+I WANT `GameState` to include `pacmanDirection` (last accepted Input Handler intent) and `tickCounter`, and each `GhostState` to include `direction` (last move direction), both filled by the Game Engine on every tick
+SO THAT the Renderer has all the data it needs for direction-aware drawing without coupling it to game logic
+
+#### SCENARIO 1: `GameState.pacmanDirection` matches the last accepted Input Handler intent (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.5-S1
+
+**GIVEN**
+* A `GameEngine` in progress (Vitest, no browser or canvas)
+* The Input Handler accepted an ArrowLeft intent on the previous tick
+
+**WHEN**
+* `engine.advance(125)` is called (one tick)
+
+**THEN**
+* `engine.getState().pacmanDirection` equals `"left"`
+* `engine.getState().tickCounter` equals the previous tick count plus 1
+
+#### SCENARIO 2: Each `GhostState.direction` reflects the last tile the ghost moved toward (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-011.5-S2
+
+**GIVEN**
+* A `GameEngine` in progress; Ghost 0 moved one tile upward in the previous tick (Vitest, no browser)
+
+**WHEN**
+* `engine.advance(125)` is called (one tick) and Ghost 0 moves right
+
+**THEN**
+* `engine.getState().ghosts[0].direction` equals `"right"` (updated after this tick's move)
+* `engine.getState().ghosts[0].direction` was `"up"` immediately before this tick (confirmed by snapshot)
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-011.5    (GameState fields — pacmanDirection, tickCounter,
+                      GhostState.direction; filled by Game Engine / Ghost AI)
+       ↓
+GAMEPLAY-FE-011.1    (Ghost palette — GHOST_COLORS constant; Renderer uses
+                      index colour for normal, VULNERABLE_COLOR for vulnerable)
+       ↓
+GAMEPLAY-FE-011.2    (Ghost shape — arc top + wavy-bottom path; no fillRect)
+       ↓
+GAMEPLAY-FE-011.3    (Ghost eyes — white ellipses + direction-aware pupils)
+       ↓
+GAMEPLAY-FE-011.4    (PacMan mouth wedge + tick-parity + dark eye)
+       ↓
+GAMEPLAY-STORY-011   (end-to-end: ghost colours correct per index; vulnerable
+                      blue; PacMan wedge faces direction; mouth animates;
+                      0 network calls)
+```
+
+---
+
+# GAMEPLAY-STORY-012: Personal best
+
+**Priority**: Supporting
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Game Client ("Runs the game loop, renders the maze, handles input, computes the score, and talks to the API"), Scoring ("Tracks pickups and collisions and computes the final score"), Renderer ("Draws the current game state to the HTML5 Canvas"), API Client ("Submits the score with the ID token and reads the leaderboard")
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `08-cross-cutting-concepts.md` §"Configuration and Secrets" ("The SPA stores no client secret and keeps the ID token only for the current session"); §"Logging" ("During play the Game Client writes only errors to the browser console")
+- `09-architecture-decisions.md` ADR-002 ("Game state is lost on reload; only submitted scores persist"); ADR-001 §"Frontend"
+- `10-quality-requirements.md` Q1 ("0 network requests during play"), Q2
+
+---
+
+## Decisions
+
+1. **Storage key.** The personal best is stored under the key `"pacman.personalBest"` in the injectable storage. This key name is exported as the constant `PERSONAL_BEST_KEY = "pacman.personalBest"` from `src/constants.ts`.
+
+2. **Injectable storage interface.** The personal-best module accepts a storage object implementing `{ getItem(key: string): string | null; setItem(key: string, value: string): void }`. In production the Game Client passes `window.localStorage`. Tests inject a fake in-memory object. This keeps every scenario runnable in Vitest without a browser.
+
+3. **Read on mount.** When the Game Client mounts (or when a new game starts), it reads `PERSONAL_BEST_KEY` from storage and initialises `bestScore` to the parsed integer, or `0` if the key is absent or not a valid integer.
+
+4. **Write on game over.** When the game reaches game over, the Game Engine (or the React component) compares the final score with `bestScore`. If `finalScore > bestScore`, it calls `storage.setItem(PERSONAL_BEST_KEY, String(finalScore))` and updates `bestScore`. An equal or lower score leaves storage and `bestScore` unchanged.
+
+5. **Display.** The component renders `<span class="best-score">Best: {bestScore}</span>` at all times (during play, at game over, and after new game). "Best: 0" is shown when no value has been stored.
+
+6. **Error isolation.** `storage.getItem()` and `storage.setItem()` are called inside a `try/catch`. If either throws, `bestScore` defaults to `0` on read and is left unchanged on write. The game continues, the submit flow (API Client POST) is not affected, and no error is surfaced to the player.
+
+7. **No network.** The personal best is never sent to the API. It is completely separate from the leaderboard (`LEADERBOARD-STORY-001`). This is consistent with Q1 ("0 network requests during play").
+
+8. **Persistence across page reload.** Because production uses `window.localStorage`, the value survives a page reload. In tests this is verified by re-injecting the same fake storage object after a simulated restart.
+
+---
+
+## Original Story
+
+AS A player
+I WANT my best final score shown as "Best: N" at all times (or "Best: 0" when none), stored in the browser, persisting across new games and page reloads, and updated only when I beat it
+SO THAT I can track my personal improvement without the leaderboard and without network calls
+
+### SCENARIO 1: Higher score replaces the stored best at game over
+
+**Scenario ID**: GAMEPLAY-STORY-012-S1
+
+**GIVEN**
+* Fake storage with `"pacman.personalBest" = "800"` is injected (Vitest, no browser)
+* The game ends with final score 1200
+
+**WHEN**
+* The game-over handler runs
+
+**THEN**
+* `storage.setItem("pacman.personalBest", "1200")` has been called exactly once
+* The component renders `<span class="best-score">Best: 1200</span>`
+* 0 calls to `APIClient.submitScore` carry the personal best
+
+### SCENARIO 2: Equal or lower score does not update storage
+
+**Scenario ID**: GAMEPLAY-STORY-012-S2
+
+**GIVEN**
+* Fake storage with `"pacman.personalBest" = "800"` is injected
+* The game ends with final score 800
+
+**WHEN**
+* The game-over handler runs
+
+**THEN**
+* `storage.setItem` has not been called
+* The component still renders `<span class="best-score">Best: 800</span>`
+
+---
+
+## INFRA Sub-Stories
+
+INFRA: N/A — this story adds and modifies source files only. No new container, build step, volume, event topic, or monitoring configuration is introduced. Deployment reference: GAMEPLAY-INFRA-001.1 (`web` Compose service, `docker compose up`, SPA served at `http://localhost:8080`). Vitest test execution reference: GAMEPLAY-INFRA-001.2.
+
+---
+
+## BE Sub-Stories
+
+BE: N/A — personal best is stored client-side only and never sent to the API (`05-building-block-view.md` §"Bounded Contexts"; `09-architecture-decisions.md` ADR-002; Decision rule 7).
+
+---
+
+## FE Sub-Stories
+
+### GAMEPLAY-FE-012.1: Storage read/write — load best on mount; persist on game over when higher
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Scoring, Game Client
+- `06-runtime-view.md` §"Play a game and submit the score"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 1, 2, 3, 4, 8
+
+AS A developer
+I WANT a personal-best module that reads from injectable storage on initialisation, writes only when the new score is strictly higher, and survives re-injection of the same fake storage object
+SO THAT personal best is correct at startup, updated only on improvement, and testable in Vitest without a browser
+
+#### SCENARIO 1: No stored value returns `bestScore = 0` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.1-S1
+
+**GIVEN**
+* Fake storage with no value at `"pacman.personalBest"` is injected (Vitest, no browser)
+
+**WHEN**
+* `loadBest(storage)` is called
+
+**THEN**
+* The return value is `0`
+
+#### SCENARIO 2: `saveBest` writes the score under `PERSONAL_BEST_KEY` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.1-S2
+
+**GIVEN**
+* Fake storage (empty) is injected; `bestScore = 0`
+
+**WHEN**
+* `saveBest(storage, 500)` is called
+
+**THEN**
+* `storage.getItem("pacman.personalBest")` returns `"500"`
+
+#### SCENARIO 3: `saveBest` only called when `finalScore > bestScore` (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.1-S3
+
+**GIVEN**
+* Fake storage with `"pacman.personalBest" = "800"` and `bestScore = 800`
+
+**WHEN**
+* The game-over handler is called with `finalScore = 800` (equal)
+* Then again with `finalScore = 700` (lower)
+
+**THEN**
+* `storage.setItem` has not been called in either case
+* `bestScore` remains `800`
+
+#### SCENARIO 4: "New game" does not reset the stored best (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.1-S4
+
+**GIVEN**
+* Fake storage with `"pacman.personalBest" = "1000"`
+* The "New game" action is triggered (game state reset to score 0, lives 3)
+
+**WHEN**
+* `loadBest(storage)` is called after the reset
+
+**THEN**
+* The return value is `1000`
+* `storage.setItem` has not been called
+
+#### SCENARIO 5: Fake storage survives re-injection (simulated page reload) (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.1-S5
+
+**GIVEN**
+* Fake storage is populated with `"pacman.personalBest" = "1500"` during one test run
+* The same fake storage object is re-injected into a fresh module instance
+
+**WHEN**
+* `loadBest(storage)` is called on the new instance
+
+**THEN**
+* The return value is `1500`
+
+---
+
+### GAMEPLAY-FE-012.2: Renderer / component — "Best: N" display at all times
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — Renderer, Game Client
+- `09-architecture-decisions.md` ADR-001 §"Frontend"; ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rule 5
+
+AS A player
+I WANT `<span class="best-score">Best: N</span>` always present in the component output, showing `0` before any game has been completed
+SO THAT I can see my personal best at a glance without opening any extra panel
+
+#### SCENARIO 1: "Best: 0" rendered when no value is stored (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.2-S1
+
+**GIVEN**
+* Fake storage with no `"pacman.personalBest"` key is injected (Vitest, `renderToStaticMarkup`)
+
+**WHEN**
+* The component renders
+
+**THEN**
+* The output contains exactly one `<span class="best-score">` with text `"Best: 0"`
+
+#### SCENARIO 2: "Best: 1500" rendered after a 1500-score game over (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.2-S2
+
+**GIVEN**
+* Fake storage with `"pacman.personalBest" = "1500"` is injected (Vitest, `renderToStaticMarkup`)
+
+**WHEN**
+* The component renders
+
+**THEN**
+* The output contains exactly one `<span class="best-score">` with text `"Best: 1500"`
+
+---
+
+### GAMEPLAY-FE-012.3: Storage error isolation — game and submit flow unaffected
+
+**Architecture References**:
+- `05-building-block-view.md` §"Building Block Responsibilities" — API Client, Game Client
+- `08-cross-cutting-concepts.md` §"Error Handling"; §"Logging"
+- `09-architecture-decisions.md` ADR-002
+- `10-quality-requirements.md` Q2
+- Decision rules 6, 7
+
+AS A player
+I WANT storage errors to be swallowed silently so the game continues and the score-submit flow is unaffected even if the browser storage is full or blocked
+SO THAT a storage failure never interrupts play or prevents a leaderboard submission
+
+#### SCENARIO 1: `saveBest` throwing does not propagate; game state unchanged (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.3-S1
+
+**GIVEN**
+* Fake storage whose `setItem` always throws `DOMException: QuotaExceededError` is injected (Vitest, no browser)
+* A game ends with final score 2000, `bestScore = 500`
+
+**WHEN**
+* The game-over handler runs
+
+**THEN**
+* No exception propagates to the caller
+* `bestScore` remains `500` (the in-memory value is not updated when storage write fails)
+* The game-over panel is still rendered with `isGameOver = true`
+
+#### SCENARIO 2: `loadBest` throwing returns `0`; component renders "Best: 0" (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.3-S2
+
+**GIVEN**
+* Fake storage whose `getItem` always throws `SecurityError` is injected (Vitest, no browser)
+
+**WHEN**
+* `loadBest(storage)` is called
+
+**THEN**
+* The return value is `0`
+* No exception propagates
+
+#### SCENARIO 3: Submit flow proceeds even after storage throws (Q2)
+
+**Scenario ID**: GAMEPLAY-FE-012.3-S3
+
+**GIVEN**
+* Fake storage whose `setItem` always throws, and a fake `APIClient.submitScore` spy
+* A game ends with final score 2000 and the player is signed in
+
+**WHEN**
+* The game-over handler runs and the submit control is activated
+
+**THEN**
+* `APIClient.submitScore` is called exactly once with the final score `2000`
+* The storage error does not prevent or delay the POST
+
+---
+
+## Implementation Order
+
+```
+GAMEPLAY-INFRA-001.1 / 001.2 (references — see GAMEPLAY-STORY-001)
+       ↓
+GAMEPLAY-FE-012.1    (storage read/write module — loadBest, saveBest,
+                      PERSONAL_BEST_KEY; only writes when strictly higher;
+                      error isolation)
+       ↓
+GAMEPLAY-FE-012.2    (component — Best: N span always rendered)
+       ↓
+GAMEPLAY-FE-012.3    (error isolation — storage throws do not affect
+                      game state or API Client submit flow)
+       ↓
+GAMEPLAY-STORY-012   (end-to-end: higher score updates Best: N; equal/lower
+                      does not; survives new game; survives re-inject;
+                      0 network calls for best score)
 ```

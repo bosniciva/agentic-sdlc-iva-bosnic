@@ -1,6 +1,6 @@
 ---
 description: TDD/BDD agent — implements kata features using strict RED-GREEN-REFACTOR discipline, one test at a time
-mode: primary
+mode: all
 # model: openai/<model-id>   # set your OpenAI model here (OpenCode), or ignore if the tool picks it
 tools:
   read: true

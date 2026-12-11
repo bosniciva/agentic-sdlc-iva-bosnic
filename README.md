@@ -85,6 +85,14 @@ commit on every GREEN that carries the Story and Scenario ID. See the
 [commit history](../../commits/main) and the
 [user stories](docs/user-stories/README.md) for the evidence.
 
+### Story orchestrator (bonus)
+
+`.opencode/agents/story-orchestrator.md` drives the agents story by story: it reads
+`docs/user-stories/README.md`, queues the `Approved` stories in inventory order, hands one story at a time
+(scenario IDs in order) to the subagents, verifies the commits and tests itself, marks the story
+`Implemented`, and stops on the first failing scenario. It has a dry-run mode and never edits code or tests.
+Run logs: `orchestrator-runs/`.
+
 ## Documentation site
 
 Built with Sphinx and deployed to GitHub Pages by

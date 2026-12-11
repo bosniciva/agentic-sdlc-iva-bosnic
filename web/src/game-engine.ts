@@ -1,6 +1,6 @@
 import type { Maze, Tile } from "./maze";
 import type { Intent } from "./input-handler";
-import type { GameState } from "./renderer";
+import type { EngineState, GameState, GhostState } from "./renderer";
 import { STEP_INTERVAL_MS, TICKS_PER_SECOND, VULNERABLE_TICKS } from "./constants";
 
 /** What the engine reads from the Input Handler. */
@@ -82,6 +82,15 @@ function sameTile(a: Tile, b: Tile): boolean {
   return a.row === b.row && a.col === b.col;
 }
 
+/** Direction of a one-tile move, or null when the ghost did not move. */
+function moveDirection(from: Tile, to: Tile): Intent | null {
+  if (to.row === from.row - 1 && to.col === from.col) return "up";
+  if (to.row === from.row + 1 && to.col === from.col) return "down";
+  if (to.row === from.row && to.col === from.col - 1) return "left";
+  if (to.row === from.row && to.col === from.col + 1) return "right";
+  return null;
+}
+
 const DELTAS: Readonly<Record<Intent, Tile>> = {
   up: { row: -1, col: 0 },
   left: { row: 0, col: -1 },
@@ -121,12 +130,16 @@ export class GameEngine {
   #ghostAI: GhostSource | null;
   /** Current ghost tiles; empty when no Ghost AI is wired. */
   #ghosts: Tile[];
+  /** Last tile direction each ghost moved; null before first release. */
+  #ghostDirections: (Intent | null)[];
   /** Receives final score + play time exactly once at game over. */
   #handoff: HandoffTarget | null;
   /** Frames processed since game start (GAMEPLAY-FE-005.2-S2). */
   #frames = 0;
   /** True after the game-over condition has been reached. */
   #gameOver = false;
+  /** True while the game is paused (GAMEPLAY-FE-010.1); no time advances. */
+  #paused = false;
   /** True after the handoff has been dispatched. */
   #handoffSent = false;
   /**
@@ -151,11 +164,59 @@ export class GameEngine {
     this.#handoff = handoff ?? null;
     this.#pacman = maze.pacmanStart();
     this.#ghosts = this.#ghostAI ? maze.ghostStarts() : [];
+    this.#ghostDirections = new Array(this.#ghosts.length).fill(null);
   }
 
   /** PacMan's current tile position. */
   pacmanTile(): Tile {
     return this.#pacman;
+  }
+
+  /** Frames processed since game start. */
+  tickCount(): number {
+    return this.#frames;
+  }
+
+  /** The direction PacMan is currently travelling, or null before first move. */
+  pacmanDirection(): Intent | null {
+    return this.#currentDir;
+  }
+
+  /** True while the game is paused. */
+  isPaused(): boolean {
+    return this.#paused;
+  }
+
+  /** True after the game-over condition has been reached. */
+  isGameOver(): boolean {
+    return this.#gameOver;
+  }
+
+  /** Ticks left in the active vulnerability window; 0 when inactive. */
+  vulnerabilityTicksRemaining(): number {
+    if (this.#vulnStartFrame < 0) return 0;
+    return Math.max(
+      0,
+      VULNERABLE_TICKS - (this.#frames - this.#vulnStartFrame),
+    );
+  }
+
+  /**
+   * Pause the game (GAMEPLAY-STORY-010): no ticks, no accumulated time.
+   * No effect when the game is over.
+   */
+  pause(): void {
+    if (this.#gameOver) return;
+    this.#paused = true;
+    this.#accumulator = 0; // discard any partial time; no time debt
+  }
+
+  /** Resume the game; no time debt accumulates while paused. */
+  resume(): void {
+    if (this.#gameOver) return;
+    if (!this.#paused) return; // already running; nothing to reset
+    this.#paused = false;
+    this.#accumulator = 0; // start fresh from zero accumulated time
   }
 
   /** The current tiles of the four ghosts (empty without a Ghost AI). */
@@ -169,6 +230,8 @@ export class GameEngine {
    * over to the next call.
    */
   advance(deltaMs: number): void {
+    if (this.#paused) return; // paused: discard elapsed time, no time debt
+    if (this.#gameOver) return; // game over: frozen; nothing advances
     this.#accumulator += deltaMs;
     while (this.#accumulator >= STEP_INTERVAL_MS) {
       this.tick();
@@ -208,6 +271,7 @@ export class GameEngine {
     }
 
     const before = this.#pacman;
+    const ghostsBefore = this.#ghosts.map((ghost) => ({ ...ghost }));
     const rawMoves = this.#ghostAI
       ? this.#ghosts.map((ghost, i) =>
           this.#ghostAI!.nextStep
@@ -250,6 +314,13 @@ export class GameEngine {
       this.#resetPositions();
     } else {
       this.#ghosts = newGhostTiles;
+      for (let i = 0; i < ghostMoves.length; i++) {
+        const from = ghostsBefore[i];
+        const to = ghostMoves[i];
+        if (from === undefined || to === undefined) continue;
+        const direction = moveDirection(from, to);
+        if (direction !== null) this.#ghostDirections[i] = direction;
+      }
     }
 
     // Evaluate game-over AFTER pellet collection and collision handling.
@@ -309,6 +380,7 @@ export class GameEngine {
     this.#pacman = this.#maze.pacmanStart();
     this.#currentDir = null;
     this.#ghosts = this.#ghostAI ? this.#maze.ghostStarts() : [];
+    this.#ghostDirections = new Array(this.#ghosts.length).fill(null);
   }
 
   /** Collects any pellet on PacMan's new tile and notifies the seam. */
@@ -328,7 +400,7 @@ export class GameEngine {
   }
 
   /** The GameState for the current position, including game-over data. */
-  #state(): GameState {
+  #state(): EngineState {
     return {
       maze: this.#maze,
       pacman: this.#pacman,
@@ -337,13 +409,37 @@ export class GameEngine {
       ghostStates: this.#ghosts.map((tile, i) => ({
         tile,
         vulnerable: this.#ghostAI?.isVulnerableByIndex?.(i) ?? false,
+        direction: this.#ghostDirections[i] ?? null,
+        index: i,
       })),
       lives: this.#scoring?.livesRemaining?.(),
+      pacmanDirection: this.#currentDir,
+      tickCounter: this.#frames,
       isGameOver: this.#gameOver,
       finalScore: this.#gameOver
         ? (this.#scoring?.finalScore?.() ?? this.#scoring?.currentScore() ?? 0)
         : undefined,
+      isPaused: this.#paused,
     };
+  }
+
+  /** Current renderer-facing game state snapshot. */
+  getState(): EngineState {
+    const state = this.#state();
+    return {
+      ...state,
+      ghosts: this.#ghosts.map((tile, i) => ({
+        ...tile,
+        direction: this.#ghostDirections[i] ?? null,
+        index: i,
+        vulnerable: this.#ghostAI?.isVulnerableByIndex?.(i) ?? false,
+      })),
+    };
+  }
+
+  /** Re-draw the current frame (e.g. after pause/resume toggles). */
+  renderCurrentFrame(): void {
+    this.#drawer.drawFrame(this.#state());
   }
 
   #step(from: Tile, dir: Intent): Tile {

@@ -10,7 +10,11 @@
 import { describe, expect, test, vi } from "vitest";
 import { GameEngine } from "../src/game-engine";
 import { GhostAI } from "../src/ghost-ai";
-import { GHOST_RELEASE_TICKS, VULNERABLE_TICKS } from "../src/constants";
+import {
+  GHOST_COLORS,
+  GHOST_RELEASE_TICKS,
+  VULNERABLE_TICKS,
+} from "../src/constants";
 import { Maze } from "../src/maze";
 import { Renderer } from "../src/renderer";
 import { Scoring } from "../src/scoring";
@@ -18,7 +22,6 @@ import { fakeInput } from "./helpers/engine-deps";
 import type { Tile } from "../src/maze";
 
 const VULNERABLE_COLOR = "#2121ff";
-const GHOST_COLOR = "#ff2121";
 
 function makeCtx() {
   const calls: { style: unknown; type: string }[] = [];
@@ -32,7 +35,9 @@ function makeCtx() {
     fillText: vi.fn(),
     beginPath: vi.fn(),
     arc: vi.fn(),
-    fill: vi.fn(),
+    fill: vi.fn().mockImplementation(() => {
+      calls.push({ style: currentStyle, type: "fill" });
+    }),
     calls,
   };
 }
@@ -41,8 +46,9 @@ function ghostFillStyles(ctx: ReturnType<typeof makeCtx>): unknown[] {
   return ctx.calls
     .filter(
       (c) =>
-        c.type === "fillRect" &&
-        (c.style === VULNERABLE_COLOR || c.style === GHOST_COLOR),
+        c.type === "fill" &&
+        (c.style === VULNERABLE_COLOR ||
+          GHOST_COLORS.includes(c.style as string)),
     )
     .map((c) => c.style);
 }
@@ -99,8 +105,8 @@ describe("GAMEPLAY-STORY-007-S1: ghosts spread out after 5 ticks", () => {
 // ghost would clear its own vulnerability and break this check.
 // Row: # P o . . . # G G G G #
 // ─────────────────────────────────────────────────────────────────────────────
-describe("GAMEPLAY-STORY-007-S2: vulnerable ghosts turn red when the window ends", () => {
-  test("given a power pellet collected and no ghost eaten when the window ends then the renderer draws every ghost red and no ghost blue for 10 more frames", () => {
+describe("GAMEPLAY-STORY-007-S2: vulnerable ghosts return to per-index colours when the window ends", () => {
+  test("given a power pellet collected and no ghost eaten when the window ends then the renderer draws every ghost in GHOST_COLORS[ghost.index] and no ghost blue for 10 more frames", () => {
     // GIVEN
     const maze = new Maze(["#Po...#GGGG#"]);
     const scoring = new Scoring();
@@ -130,10 +136,13 @@ describe("GAMEPLAY-STORY-007-S2: vulnerable ghosts turn red when the window ends
     ctx.calls.length = 0;
     engine.tick();
 
-    // THEN — all four ghosts are red in that frame
+    // THEN — all four ghosts are in their own per-index colour in that frame
+    // (GAMEPLAY-STORY-011 replaces "#ff2121" with GHOST_COLORS[ghost.index])
     const endStyles = ghostFillStyles(ctx);
     expect(endStyles).toHaveLength(4); // nosec B101
-    expect(endStyles.every((style) => style === GHOST_COLOR)).toBe(true); // nosec B101
+    expect(
+      endStyles.every((style, i) => style === GHOST_COLORS[i]),
+    ).toBe(true); // nosec B101
 
     // WHEN — 10 further frames run
     ctx.calls.length = 0;

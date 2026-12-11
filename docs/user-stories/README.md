@@ -27,6 +27,9 @@
 | GAMEPLAY-STORY-007 | Ghost behaviour — BFS pathing, personalities, release and frightened movement | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 | GAMEPLAY-STORY-008 | Leaderboard view and game controls | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 | GAMEPLAY-STORY-009 | Dark arcade theme | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-010 | Pause and resume | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-011 | Classic character look | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
+| GAMEPLAY-STORY-012 | Personal best | GAMEPLAY | Supporting | Implemented | [gameplay.md](./gameplay.md) |
 
 ---
 
@@ -61,6 +64,9 @@ Going to 3 Core (30%) is justified because GAMEPLAY-STORY-002 is a direct struct
 | GAMEPLAY-STORY-007 | `01` §"Key Requirements", §"Out of Scope"; `05` §"Building Block Responsibilities"; `06` §"Play a game and submit the score"; `08` §"Testing Approach"; ADR-002; Q1, Q2; R6 |
 | GAMEPLAY-STORY-008 | `03` §"Business Context"; `05` §"Building Block Responsibilities" — API Client, Renderer; `06` §"View the leaderboard without login", §"Log in with Google Sign-In", §"Play a game and submit the score"; `08` §"Authentication and Authorization", §"Error Handling"; ADR-002, ADR-003; Q2 |
 | GAMEPLAY-STORY-009 | `05` §"Building Block Responsibilities" — Renderer, Game Client; `08` §"Testing Approach"; ADR-001 §"Frontend"; ADR-002; Q2 |
+| GAMEPLAY-STORY-010 | `05` §"Building Block Responsibilities" — Game Engine, Input Handler, Renderer; `06` §"Play a game and submit the score"; `08` §"Input and Score Validation", §"Logging"; ADR-002; Q1, Q2 |
+| GAMEPLAY-STORY-011 | `05` §"Building Block Responsibilities" — Renderer, Game Engine, Ghost AI, Input Handler; `06` §"Play a game and submit the score"; `08` §"Testing Approach"; ADR-001 §"Game loop and rendering"; ADR-002; Q1, Q2 |
+| GAMEPLAY-STORY-012 | `05` §"Building Block Responsibilities" — Game Client, Scoring, Renderer, API Client; `06` §"Play a game and submit the score"; `08` §"Configuration and Secrets", §"Logging"; ADR-001 §"Frontend"; ADR-002; Q1, Q2 |
 
 ### Dependency chart
 
@@ -96,6 +102,23 @@ GAMEPLAY-STORY-008  [Supporting]
 
 GAMEPLAY-STORY-009  [Supporting]
   depends on: GAMEPLAY-STORY-008 (all UI class names must be stable before theming)
+
+GAMEPLAY-STORY-010  [Supporting]
+  depends on: GAMEPLAY-STORY-003 (Game Engine and Ghost AI must exist),
+              GAMEPLAY-STORY-004 (vulnerability window must exist — e2e scenario)
+
+GAMEPLAY-STORY-011  [Supporting]
+  depends on: GAMEPLAY-STORY-007 (GhostState.direction and GameEngine tick counter
+                                   must be stable before visual changes)
+  supersedes/amends: GAMEPLAY-FE-004.4-S1 THEN clause (#ff2121 → GHOST_COLORS[ghost.index])
+                     GAMEPLAY-FE-007.4-S2 THEN clause (#ff2121 → GHOST_COLORS[ghost.index])
+                     GAMEPLAY-FE-007.4-S3 THEN clause (#ff2121 → GHOST_COLORS[ghost.index])
+                     GAMEPLAY-STORY-007-S2 THEN clause (#ff2121 → GHOST_COLORS[ghost.index])
+                     GAMEPLAY-FE-001.4-S3 THEN clause (plain circle → mouth wedge + eye)
+
+GAMEPLAY-STORY-012  [Supporting]
+  depends on: GAMEPLAY-STORY-005 (game over and final score must exist),
+              GAMEPLAY-STORY-006 (submit flow must exist — isolation scenario)
 ```
 
 Notes:
